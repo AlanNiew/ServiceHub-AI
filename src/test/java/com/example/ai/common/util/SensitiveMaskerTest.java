@@ -11,7 +11,8 @@ class SensitiveMaskerTest {
     void masksPersonalDataAndCredentialsInDiagnosticText() {
         String masked = SensitiveMasker.mask(
                 "phone=13812345678 email=alice@example.com password=secret123 api_key: abc-123 "
-                        + "Bearer eyJhbGciOiJIUzI1NiJ9.token.sig {\"password\":\"json-secret\"}");
+                        + "Bearer eyJhbGciOiJIUzI1NiJ9.token.sig {\"password\":\"json-secret\"} "
+                        + "Incorrect API key provided: sk-proj-12345678901234567890abcdef");
 
         assertTrue(masked.contains("138****5678"));
         assertTrue(masked.contains("a***@example.com"));
@@ -23,5 +24,6 @@ class SensitiveMaskerTest {
         assertFalse(masked.contains("json-secret"));
         assertFalse(masked.contains("abc-123"));
         assertFalse(masked.contains("eyJhbGciOiJIUzI1NiJ9"));
+        assertFalse(masked.contains("sk-proj-12345678901234567890abcdef"));
     }
 }

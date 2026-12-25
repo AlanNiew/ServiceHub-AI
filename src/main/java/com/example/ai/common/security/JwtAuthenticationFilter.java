@@ -48,7 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + principal.role())));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 } catch (JwtException | IllegalArgumentException ex) {
-                    log.debug("Rejected JWT: {}", ex.getMessage());
+                    log.debug("Rejected JWT: type={}", ex.getClass().getSimpleName());
                     SecurityContextHolder.clearContext();
                 }
             }

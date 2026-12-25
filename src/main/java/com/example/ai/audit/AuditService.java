@@ -51,7 +51,8 @@ public class AuditService {
                     .build();
             auditMapper.insert(audit);
         } catch (Exception e) {
-            log.error("Failed to persist audit log: action={}", action, e);
+            log.error("Failed to persist audit log: action={}, type={}, error={}", action,
+                    e.getClass().getSimpleName(), SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
     }
 }

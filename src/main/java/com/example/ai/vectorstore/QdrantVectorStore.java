@@ -168,7 +168,7 @@ public class QdrantVectorStore implements KnowledgeVectorStore {
             stats.put("vectors", count());
         } catch (Exception e) {
             stats.put("vectors", -1);
-            stats.put("error", e.getMessage());
+            stats.put("error", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
         return stats;
     }

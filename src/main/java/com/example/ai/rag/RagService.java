@@ -104,7 +104,8 @@ public class RagService {
             return new RagResponse(answer.trim(), citations, true, false, version, traceId, took,
                     outcome.cacheHit(), outcome.topK(), outcome.threshold());
         } catch (Exception e) {
-            String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            String rawError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            String err = SensitiveMasker.maskAndTruncate(rawError, 480);
             log.warn("RAG generation degraded: {}", err);
             long took = System.currentTimeMillis() - start;
             safeRecord(traceId, principal.id(), version, promptTokens, completionTokens, took, "DEGRADED", err);

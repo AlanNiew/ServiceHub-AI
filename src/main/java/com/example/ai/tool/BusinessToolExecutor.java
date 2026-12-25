@@ -210,7 +210,8 @@ public class BusinessToolExecutor {
         if (error instanceof IllegalArgumentException iae) {
             return ToolResult.failure("INVALID_ARGUMENT", safeMessage(iae.getMessage()), durationMs);
         }
-        log.error("Unexpected tool execution failure: {}", SensitiveMasker.maskAndTruncate(error.getMessage(), 300), error);
+        log.error("Unexpected tool execution failure: type={} error={}", error.getClass().getSimpleName(),
+                SensitiveMasker.maskAndTruncate(error.getMessage(), 300));
         return ToolResult.failure("INTERNAL_ERROR", "工具执行失败，请稍后重试", durationMs);
     }
 

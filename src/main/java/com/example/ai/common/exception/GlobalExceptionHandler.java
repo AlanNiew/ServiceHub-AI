@@ -111,7 +111,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpected(Exception ex) {
-        log.error("Unexpected error", ex);
+        log.error("Unexpected error: type={}, message={}", ex.getClass().getSimpleName(),
+                SensitiveMasker.maskAndTruncate(ex.getMessage(), 300));
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error(HttpStatus.INTERNAL_SERVER_ERROR.value(), "系统内部错误，请稍后重试"));
     }

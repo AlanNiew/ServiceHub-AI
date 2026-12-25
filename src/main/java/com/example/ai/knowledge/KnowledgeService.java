@@ -4,6 +4,7 @@ import com.example.ai.audit.AuditService;
 import com.example.ai.common.api.PageResult;
 import com.example.ai.common.config.AppProperties;
 import com.example.ai.common.exception.BizException;
+import com.example.ai.common.util.SensitiveMasker;
 import com.example.ai.embedding.EmbeddingService;
 import com.example.ai.knowledge.dto.ChunkView;
 import com.example.ai.knowledge.dto.CreateKnowledgeBaseRequest;
@@ -192,7 +193,8 @@ public class KnowledgeService {
                     "上传并发布知识文档：" + resolvedTitle);
         } catch (Exception e) {
             failed = true;
-            error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            String rawError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            error = SensitiveMasker.maskAndTruncate(rawError, 480);
             log.warn("Knowledge document processing failed: id={}, title={}, error={}", doc.getId(), resolvedTitle, error);
             try {
                 vectorStore.deleteByDocumentId(doc.getId());
@@ -200,9 +202,9 @@ public class KnowledgeService {
                 // best-effort cleanup
             }
             chunkMapper.deleteByDocumentId(doc.getId());
-            documentMapper.updateStatus(doc.getId(), STATUS_FAILED, 0, truncate(error, 480), LocalDateTime.now());
+            documentMapper.updateStatus(doc.getId(), STATUS_FAILED, 0, error, LocalDateTime.now());
             auditService.log("KB_DOCUMENT_UPLOAD", "kb_document", String.valueOf(doc.getId()),
-                    "知识文档处理失败：" + truncate(error, 200), "FAILED");
+                    "知识文档处理失败：" + SensitiveMasker.truncate(error, 200), "FAILED");
         }
         searchService.invalidateCache();
         if (failed) {
@@ -520,13 +522,6 @@ public class KnowledgeService {
 
     private static String nullToEmpty(String value) {
         return value == null ? "" : value;
-    }
-
-    private static String truncate(String value, int max) {
-        if (value == null) {
-            return null;
-        }
-        return value.length() <= max ? value : value.substring(0, max);
     }
 
     private static double round4(double value) {

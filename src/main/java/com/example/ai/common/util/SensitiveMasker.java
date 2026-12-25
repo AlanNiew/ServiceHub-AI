@@ -16,6 +16,7 @@ public final class SensitiveMasker {
     private static final Pattern CREDENTIAL = Pattern.compile(
             "(?i)([\\\"']?(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)[\\\"']?\\s*[:=]\\s*[\\\"']?)(?:Bearer\\s+)?([^\\\"'\\s,;}]+)");
     private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+");
+    private static final Pattern PROVIDER_API_KEY = Pattern.compile("\\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{20,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{30,})\\b");
 
     private SensitiveMasker() {
     }
@@ -30,6 +31,7 @@ public final class SensitiveMasker {
         result = replace(EMAIL, result, m -> m.group(1) + "***" + m.group(2));
         result = replace(CREDENTIAL, result, m -> m.group(1) + "[REDACTED]");
         result = replace(BEARER_TOKEN, result, m -> "Bearer [REDACTED]");
+        result = replace(PROVIDER_API_KEY, result, m -> "[REDACTED]");
         return result;
     }
 

@@ -15,6 +15,7 @@ import com.example.ai.common.api.PageResult;
 import com.example.ai.common.config.AppProperties;
 import com.example.ai.common.exception.BizException;
 import com.example.ai.common.util.JsonUtils;
+import com.example.ai.common.util.SensitiveMasker;
 import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -162,7 +163,8 @@ public class ChatService {
             outcome = agentExecutor.execute(principal, session.getId(), text, lastIntent, history, pending,
                     promptVersion, deltaSink);
         } catch (RuntimeException e) {
-            log.error("Agent execution failed: userId={}, sessionNo={}", principal.id(), session.getSessionNo(), e);
+            log.error("Agent execution failed: userId={}, sessionNo={}, type={}, error={}", principal.id(),
+                    session.getSessionNo(), e.getClass().getSimpleName(), SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
             messageMapper.updateMeta(userMsg.getId(), null, com.example.ai.common.trace.TraceContext.currentTraceId());
             throw BizException.internal("AI 服务暂时不可用，请稍后重试");
         }

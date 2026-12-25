@@ -42,7 +42,7 @@ class KnowledgeBootstrapRetryTest {
         when(documentMapper.findByHash(eq(1L), anyString())).thenReturn(failed);
         when(documentMapper.findById(42L)).thenReturn(failed);
         when(embeddingService.embedBatch(anyList()))
-                .thenThrow(new IllegalStateException("embedding service unavailable"))
+                .thenThrow(new IllegalStateException("Incorrect API key provided: sk-proj-12345678901234567890abcdef"))
                 .thenReturn(List.of(new float[512]));
 
         KnowledgeService service = new KnowledgeService(baseMapper, documentMapper, chunkMapper, new TextChunker(),
@@ -57,10 +57,13 @@ class KnowledgeBootstrapRetryTest {
                 eq((long) content.getBytes(StandardCharsets.UTF_8).length), eq(KnowledgeService.STATUS_PROCESSING),
                 eq(null), eq("v1"), eq(null), eq(null), eq("refund"), any(java.time.LocalDateTime.class));
         verify(embeddingService, times(2)).embedBatch(anyList());
-        verify(documentMapper).updateStatus(eq(42L), eq(KnowledgeService.STATUS_FAILED), eq(0), anyString(),
+        verify(documentMapper).updateStatus(eq(42L), eq(KnowledgeService.STATUS_FAILED), eq(0),
+                eq("Incorrect API key provided: [REDACTED]"),
                 any(java.time.LocalDateTime.class));
         verify(documentMapper).updateStatus(eq(42L), eq(KnowledgeService.STATUS_PUBLISHED), eq(1), eq(null),
                 any(java.time.LocalDateTime.class));
         verify(searchService, times(2)).invalidateCache();
+        verify(auditService).log("KB_DOCUMENT_UPLOAD", "kb_document", "42",
+                "知识文档处理失败：Incorrect API key provided: [REDACTED]", "FAILED");
     }
 }
