@@ -27,6 +27,12 @@ import java.util.UUID;
 import java.util.List;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
@@ -230,6 +236,70 @@ class AiCustomerServiceApplicationTest {
         Order updatedOrder = orderMapper.findById(order.getId());
         assertTrue("COMPLETED".equals(updatedOrder.getStatus()), "partial refund must retain completed order status");
         assertTrue(new BigDecimal("5.00").compareTo(updatedOrder.getRefundedAmount()) == 0);
+    }
+
+    @Test
+    void concurrentDuplicateAfterSalesSubmissionsReturnOneApplication() throws Exception {
+        UserAccount customer = userMapper.findByUsername("demo_customer");
+        String customerToken = login("demo_customer", "Demo123456");
+        String agentToken = login("demo_agent", "Demo123456");
+        Order order = orderMapper.selectPage(customer.getId(), "COMPLETED", 0, 20).stream()
+                .filter(candidate -> candidate.getCompleteTime() != null
+                        && candidate.getCompleteTime().isAfter(LocalDateTime.now().minusDays(7)))
+                .filter(candidate -> aftersalesApplicationMapper.findActiveByOrderId(candidate.getId()) == null)
+                .findFirst().orElseThrow(() -> new AssertionError("expected an eligible order without active after-sales"));
+        String idempotencyKey = "concurrent-after-sales-" + UUID.randomUUID();
+        byte[] requestBody = objectMapper.writeValueAsBytes(Map.of(
+                "orderNo", order.getOrderNo(),
+                "type", "REFUND_ONLY",
+                "reason", "Concurrent idempotency test",
+                "requestedAmount", new BigDecimal("5.00")));
+        int callersCount = 8;
+        ExecutorService callers = Executors.newFixedThreadPool(callersCount);
+        CountDownLatch ready = new CountDownLatch(callersCount);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<MvcResult>> responses = new ArrayList<>();
+        long applicationId = -1L;
+
+        try {
+            for (int i = 0; i < callersCount; i++) {
+                responses.add(callers.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return mockMvc.perform(post("/api/aftersales")
+                                    .header("Authorization", "Bearer " + customerToken)
+                                    .header("Idempotency-Key", idempotencyKey)
+                                    .contentType(APPLICATION_JSON)
+                                    .content(requestBody))
+                            .andReturn();
+                }));
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS), "all concurrent callers should be ready");
+            start.countDown();
+            for (Future<MvcResult> response : responses) {
+                MvcResult result = response.get(10, TimeUnit.SECONDS);
+                assertEquals(200, result.getResponse().getStatus());
+                long returnedId = objectMapper.readTree(result.getResponse().getContentAsString())
+                        .path("data").path("id").asLong();
+                if (applicationId < 0) {
+                    applicationId = returnedId;
+                } else {
+                    assertEquals(applicationId, returnedId);
+                }
+            }
+        } finally {
+            start.countDown();
+            callers.shutdownNow();
+        }
+
+        assertEquals(applicationId,
+                aftersalesApplicationMapper.findByUserAndIdempotency(customer.getId(), idempotencyKey).getId());
+        assertEquals(1, approvalRecordMapper.countByApplicationId(applicationId));
+        mockMvc.perform(post("/api/approvals/" + applicationId + "/reject")
+                        .header("Authorization", "Bearer " + agentToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"remark\":\"Clean up concurrent idempotency test\"}"))
+                .andExpect(status().isOk());
     }
 
     @Test
