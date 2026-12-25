@@ -37,7 +37,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class AftersalesService {
 
     private static final DateTimeFormatter NO_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final String ACTIVE_KEY = "ACTIVE";
     private static final String SYSTEM_OPERATOR = "SYSTEM";
 
     private final AftersalesApplicationMapper applicationMapper;
@@ -193,7 +192,7 @@ public class AftersalesService {
                 .requestedAmount(requestedAmount)
                 .eligibleAmount(eligibility.eligibleAmount())
                 .idempotencyKey(key == null ? "auto-" + UUID.randomUUID() : key)
-                .activeKey(ACTIVE_KEY)
+                .activeKey(activeKeyFor(order.getId()))
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -562,5 +561,9 @@ public class AftersalesService {
             return b.trim();
         }
         return null;
+    }
+
+    private static String activeKeyFor(Long orderId) {
+        return "order-" + orderId;
     }
 }

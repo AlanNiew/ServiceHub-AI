@@ -4,6 +4,7 @@ import com.example.ai.order.Order;
 import com.example.ai.order.OrderMapper;
 import com.example.ai.order.OrderItemMapper;
 import com.example.ai.order.ProductMapper;
+import com.example.ai.aftersales.AftersalesApplicationMapper;
 import com.example.ai.knowledge.KnowledgeService;
 import com.example.ai.knowledge.dto.CreateKnowledgeBaseRequest;
 import com.example.ai.auth.UserAccount;
@@ -57,6 +58,9 @@ class AiCustomerServiceApplicationTest {
 
     @Autowired
     private KnowledgeService knowledgeService;
+
+    @Autowired
+    private AftersalesApplicationMapper aftersalesApplicationMapper;
 
     @Test
     void applicationContextStartsWithTestProfile() {
@@ -231,6 +235,34 @@ class AiCustomerServiceApplicationTest {
         mockMvc.perform(post("/api/approvals/999999/retry-refund")
                         .header("Authorization", "Bearer " + agentToken))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void differentOrdersCanHaveIndependentActiveAfterSalesApplications() throws Exception {
+        UserAccount customer = userMapper.findByUsername("demo_customer");
+        String token = login("demo_customer", "Demo123456");
+        List<Order> eligible = orderMapper.selectPage(customer.getId(), "SHIPPED", 0, 20).stream()
+                .filter(order -> order.getShipTime() != null
+                        && order.getShipTime().isAfter(LocalDateTime.now().minusDays(15)))
+                .filter(order -> aftersalesApplicationMapper.findActiveByOrderId(order.getId()) == null)
+                .limit(2).toList();
+        assertTrue(eligible.size() == 2, "expected two eligible shipped demo orders without active requests");
+
+        for (Order order : eligible) {
+            mockMvc.perform(post("/api/aftersales")
+                            .header("Authorization", "Bearer " + token)
+                            .header("Idempotency-Key", "multi-order-" + order.getId() + "-" + UUID.randomUUID())
+                            .contentType(APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsBytes(Map.of(
+                                    "orderNo", order.getOrderNo(),
+                                    "type", "EXCHANGE",
+                                    "reason", "Integration test exchange"))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.status", is("PENDING")));
+        }
+
+        assertTrue(eligible.stream().allMatch(order ->
+                aftersalesApplicationMapper.findActiveByOrderId(order.getId()) != null));
     }
 
     private String login(String username, String password) throws Exception {
