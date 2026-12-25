@@ -116,11 +116,43 @@ class AgentExecutorTest {
         verifyNoInteractions(llmInvoker);
     }
 
+    @Test
+    void combinedOrderAndLogisticsRequestRunsBothReadTools() {
+        when(intentClassifier.classify(anyString(), any(), eq(42L)))
+                .thenReturn(new IntentResult(IntentResult.UNKNOWN, 1, "test"));
+        when(toolExecutor.execute(any(ToolCallContext.class), eq(ToolNames.QUERY_ORDER), anyString()))
+                .thenReturn(ToolResult.ok(Map.of("orderNo", "SO12345678", "status", "SHIPPED"), 1));
+        when(toolExecutor.execute(any(ToolCallContext.class), eq(ToolNames.QUERY_LOGISTICS), anyString()))
+                .thenReturn(ToolResult.ok(Map.of("orderNo", "SO12345678", "shipped", true,
+                        "statusLabel", "运输中"), 1));
+        when(llmInvoker.call(any())).thenReturn(
+                responseWithToolCalls(
+                        new AssistantMessage.ToolCall("order-call", "function", ToolNames.QUERY_ORDER,
+                                "{\"orderNo\":\"SO12345678\"}"),
+                        new AssistantMessage.ToolCall("logistics-call", "function", ToolNames.QUERY_LOGISTICS,
+                                "{\"orderNoOrTracking\":\"SO12345678\"}")),
+                responseWithText("订单已发货，目前物流运输中。"));
+
+        AgentOutcome outcome = executor.execute(context.principal(), context.sessionId(),
+                "查一下 SO12345678 的订单和物流", null, List.of(), null, "v1", null);
+
+        assertEquals("订单已发货，目前物流运输中。", outcome.answer());
+        assertEquals(2, outcome.tools().size());
+        verify(toolExecutor).execute(argThat(ctx -> ctx.userId().equals(42L)),
+                eq(ToolNames.QUERY_ORDER), anyString());
+        verify(toolExecutor).execute(argThat(ctx -> ctx.userId().equals(42L)),
+                eq(ToolNames.QUERY_LOGISTICS), anyString());
+    }
+
     private static ChatResponse responseWithToolCall(String toolName, String args) {
+        return responseWithToolCalls(new AssistantMessage.ToolCall("tool-call-1", "function", toolName, args));
+    }
+
+    private static ChatResponse responseWithToolCalls(AssistantMessage.ToolCall... toolCalls) {
         AssistantMessage message = AssistantMessage.builder()
                 .content("")
                 .properties(Map.of())
-                .toolCalls(List.of(new AssistantMessage.ToolCall("tool-call-1", "function", toolName, args)))
+                .toolCalls(List.of(toolCalls))
                 .build();
         return new ChatResponse(List.of(new Generation(message,
                 ChatGenerationMetadata.builder().finishReason("TOOL_CALLS").build())),
