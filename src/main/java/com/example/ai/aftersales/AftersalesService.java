@@ -308,7 +308,7 @@ public class AftersalesService {
     public AftersalesApplicationView retryRefund(Long applicationId, AuthPrincipal operator) {
         AftersalesApplication application = require(applicationId);
         String status = application.getStatus();
-        if (!AftersalesStatus.REFUND_FAILED.name().equals(status) && !AftersalesStatus.REFUNDING.name().equals(status)) {
+        if (!AftersalesStatus.REFUND_FAILED.name().equals(status)) {
             throw BizException.conflict("当前售后状态为「" + AftersalesStatus.labelOf(status) + "」，无需重试退款");
         }
         Order order = orderMapper.findById(application.getOrderId());
@@ -319,6 +319,23 @@ public class AftersalesService {
         if (refund == null) {
             throw BizException.conflict("退款记录不存在，无法重试");
         }
+        if (!RefundStatus.FAILED.name().equals(refund.getStatus())) {
+            throw BizException.conflict("退款记录不是失败状态，无法重试");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int refundClaimed = refundRecordMapper.transitionStatus(refund.getId(), RefundStatus.FAILED.name(),
+                RefundStatus.PROCESSING.name(), now);
+        if (refundClaimed == 0) {
+            throw BizException.conflict("该退款已被其他管理员领取重试，请刷新后重试");
+        }
+        int applicationClaimed = applicationMapper.updateStatus(application.getId(), AftersalesStatus.REFUND_FAILED.name(),
+                AftersalesStatus.REFUNDING.name(), "退款重试处理中", application.getApprovedAmount(),
+                application.getApproverId(), application.getApprovedAt(), application.getActiveKey(), now);
+        if (applicationClaimed == 0) {
+            throw BizException.conflict("该售后申请已被其他管理员处理，请刷新后重试");
+        }
+        application.setStatus(AftersalesStatus.REFUNDING.name());
+        refund.setStatus(RefundStatus.PROCESSING.name());
         auditService.log("AFTERSALES_RETRY_REFUND", "AFTERSALES", application.getApplicationNo(),
                 "重试退款，第 " + ((refund.getRetryCount() == null ? 0 : refund.getRetryCount()) + 1) + " 次");
         executeRefundInternal(application, refund, order);

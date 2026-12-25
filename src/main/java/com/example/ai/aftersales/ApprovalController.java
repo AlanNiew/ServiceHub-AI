@@ -53,6 +53,7 @@ public class ApprovalController {
 
     @Operation(summary = "退款失败后重试执行退款")
     @PostMapping("/{applicationId}/retry-refund")
+    @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<AftersalesApplicationView> retryRefund(@PathVariable Long applicationId) {
         return ApiResponse.ok(aftersalesService.retryRefund(applicationId, SecurityUtils.currentUser()));
     }

@@ -27,6 +27,11 @@ public interface RefundRecordMapper {
                      @Param("retryCount") int retryCount, @Param("gatewayTxnNo") String gatewayTxnNo,
                      @Param("executedAt") LocalDateTime executedAt, @Param("updatedAt") LocalDateTime updatedAt);
 
+    @Update("UPDATE refund_record SET status = #{newStatus}, updated_at = #{updatedAt} "
+            + "WHERE id = #{id} AND status = #{expectedStatus}")
+    int transitionStatus(@Param("id") Long id, @Param("expectedStatus") String expectedStatus,
+                         @Param("newStatus") String newStatus, @Param("updatedAt") LocalDateTime updatedAt);
+
     @Select("SELECT COUNT(*) FROM refund_record WHERE status = #{status}")
     long countByStatus(String status);
 }

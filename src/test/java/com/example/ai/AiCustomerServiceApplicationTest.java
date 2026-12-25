@@ -225,6 +225,14 @@ class AiCustomerServiceApplicationTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void refundRetryRequiresAdminRole() throws Exception {
+        String agentToken = login("demo_agent", "Demo123456");
+        mockMvc.perform(post("/api/approvals/999999/retry-refund")
+                        .header("Authorization", "Bearer " + agentToken))
+                .andExpect(status().isForbidden());
+    }
+
     private String login(String username, String password) throws Exception {
         String response = mockMvc.perform(post("/api/auth/login")
                         .contentType(APPLICATION_JSON)
