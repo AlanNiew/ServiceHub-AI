@@ -119,14 +119,15 @@ public class KnowledgeService {
     }
 
     /**
-     * Idempotent ingestion used by the bootstrap seeder. Skips when a document with the same title exists.
+     * Idempotent ingestion used by the bootstrap seeder. Existing non-failed documents are skipped;
+     * failed documents are retried so a transient indexing outage can recover on a later startup.
      */
     @Transactional
     public DocumentView ingestSeed(String title, String filename, String content, String version,
                                    LocalDate effectiveAt, LocalDate expiresAt, String docType) {
         KbBase base = ensureBase();
         KbDocument existing = documentMapper.findByTitle(base.getId(), title);
-        if (existing != null) {
+        if (existing != null && !STATUS_FAILED.equals(existing.getStatus())) {
             return DocumentView.from(existing);
         }
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
