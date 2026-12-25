@@ -5,6 +5,8 @@ import com.example.ai.order.OrderMapper;
 import com.example.ai.order.OrderItemMapper;
 import com.example.ai.order.ProductMapper;
 import com.example.ai.aftersales.AftersalesApplicationMapper;
+import com.example.ai.aftersales.ApprovalRecordMapper;
+import com.example.ai.aftersales.RefundRecordMapper;
 import com.example.ai.knowledge.KnowledgeService;
 import com.example.ai.knowledge.dto.CreateKnowledgeBaseRequest;
 import com.example.ai.auth.UserAccount;
@@ -28,6 +30,7 @@ import java.time.LocalDateTime;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
@@ -66,6 +69,12 @@ class AiCustomerServiceApplicationTest {
 
     @Autowired
     private AftersalesApplicationMapper aftersalesApplicationMapper;
+
+    @Autowired
+    private ApprovalRecordMapper approvalRecordMapper;
+
+    @Autowired
+    private RefundRecordMapper refundRecordMapper;
 
     @Test
     void applicationContextStartsWithTestProfile() {
@@ -210,6 +219,14 @@ class AiCustomerServiceApplicationTest {
                         .content("{\"remark\":\"Approve integration test\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status", is("REFUNDED")));
+        mockMvc.perform(post("/api/approvals/" + applicationId + "/approve")
+                        .header("Authorization", "Bearer " + agentToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"remark\":\"Duplicate approval must not execute again\"}"))
+                .andExpect(status().isConflict());
+        assertEquals("SUCCESS", refundRecordMapper.findByApplicationId(applicationId).getStatus());
+        assertEquals(1, approvalRecordMapper.findByApplicationId(applicationId).stream()
+                .filter(record -> "APPROVE".equals(record.getAction())).count());
         Order updatedOrder = orderMapper.findById(order.getId());
         assertTrue("COMPLETED".equals(updatedOrder.getStatus()), "partial refund must retain completed order status");
         assertTrue(new BigDecimal("5.00").compareTo(updatedOrder.getRefundedAmount()) == 0);
