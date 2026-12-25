@@ -18,6 +18,7 @@ app:
   vector:
     store: qdrant
     qdrant-url: ${QDRANT_URL:http://localhost:6333}
+    qdrant-api-key: ${QDRANT_API_KEY:}
   ai:
     provider: ${AI_PROVIDER:openai}
     api-key: ${AI_API_KEY:}
