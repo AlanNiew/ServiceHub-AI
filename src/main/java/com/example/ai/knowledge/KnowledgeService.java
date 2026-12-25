@@ -14,6 +14,7 @@ import com.example.ai.knowledge.dto.MetadataRequest;
 import com.example.ai.knowledge.dto.SearchHitView;
 import com.example.ai.knowledge.dto.SearchResponse;
 import com.example.ai.vectorstore.KnowledgeVectorStore;
+import com.example.ai.vectorstore.VectorPoint;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -49,6 +50,7 @@ public class KnowledgeService {
     public static final String STATUS_FAILED = "FAILED";
     private static final Set<String> ALLOWED_TYPES = Set.of("txt", "md", "pdf");
     private static final int MAX_PDF_PAGES = 200;
+    private static final int VECTOR_BATCH_SIZE = 16;
 
     private final KbBaseMapper baseMapper;
     private final KbDocumentMapper documentMapper;
@@ -215,23 +217,44 @@ public class KnowledgeService {
         if (chunks.isEmpty()) {
             throw new IllegalStateException("文档内容无法切分为有效文本分块");
         }
+        List<KbChunk> records = new java.util.ArrayList<>(chunks.size());
         int index = 0;
         for (TextChunker.Chunk chunk : chunks) {
-            String vectorId = "doc_" + doc.getId() + "_chunk_" + index;
-            float[] vector = embeddingService.embed(chunk.section() + "\n" + chunk.content());
-            vectorStore.upsert(vectorId, doc.getId(), chunk.content(), vector, buildMetadata(doc, chunk.section(), index));
             KbChunk kc = new KbChunk();
             kc.setDocumentId(doc.getId());
             kc.setChunkIndex(index);
             kc.setSection(chunk.section());
             kc.setContent(chunk.content());
             kc.setCharCount(chunk.content().length());
-            kc.setVectorId(vectorId);
+            kc.setVectorId("doc_" + doc.getId() + "_chunk_" + index);
             kc.setCreatedAt(now);
-            chunkMapper.insert(kc);
+            records.add(kc);
             index++;
         }
+        upsertChunks(doc, records);
+        for (KbChunk record : records) {
+            chunkMapper.insert(record);
+        }
         documentMapper.updateStatus(doc.getId(), STATUS_PUBLISHED, chunks.size(), null, LocalDateTime.now());
+    }
+
+    private void upsertChunks(KbDocument doc, List<KbChunk> chunks) {
+        for (int start = 0; start < chunks.size(); start += VECTOR_BATCH_SIZE) {
+            List<KbChunk> batch = chunks.subList(start, Math.min(start + VECTOR_BATCH_SIZE, chunks.size()));
+            List<String> texts = batch.stream()
+                    .map(chunk -> nullToEmpty(chunk.getSection()) + "\n" + nullToEmpty(chunk.getContent()))
+                    .toList();
+            List<float[]> vectors = embeddingService.embedBatch(texts);
+            List<VectorPoint> points = new java.util.ArrayList<>(batch.size());
+            for (int i = 0; i < batch.size(); i++) {
+                KbChunk chunk = batch.get(i);
+                String vectorId = StringUtils.hasText(chunk.getVectorId()) ? chunk.getVectorId()
+                        : "doc_" + doc.getId() + "_chunk_" + chunk.getChunkIndex();
+                points.add(new VectorPoint(vectorId, doc.getId(), chunk.getContent(), vectors.get(i),
+                        buildMetadata(doc, chunk.getSection(), chunk.getChunkIndex())));
+            }
+            vectorStore.upsertBatch(points);
+        }
     }
 
     // ------------------------------------------------------------------ reindex / lifecycle
@@ -245,11 +268,7 @@ public class KnowledgeService {
         }
         LocalDateTime now = LocalDateTime.now();
         vectorStore.deleteByDocumentId(docId);
-        for (KbChunk kc : chunks) {
-            String vectorId = StringUtils.hasText(kc.getVectorId()) ? kc.getVectorId() : "doc_" + docId + "_chunk_" + kc.getChunkIndex();
-            float[] vector = embeddingService.embed(nullToEmpty(kc.getSection()) + "\n" + kc.getContent());
-            vectorStore.upsert(vectorId, docId, kc.getContent(), vector, buildMetadata(doc, kc.getSection(), kc.getChunkIndex()));
-        }
+        upsertChunks(doc, chunks);
         documentMapper.updateStatus(docId, STATUS_PUBLISHED, chunks.size(), null, now);
         documentMapper.updateEnabled(docId, true, now);
         searchService.invalidateCache();
@@ -274,13 +293,7 @@ public class KnowledgeService {
         }
         vectorStore.clear();
         for (KbDocument doc : documents) {
-            for (KbChunk chunk : chunkMapper.findByDocumentId(doc.getId())) {
-                String vectorId = StringUtils.hasText(chunk.getVectorId())
-                        ? chunk.getVectorId() : "doc_" + doc.getId() + "_chunk_" + chunk.getChunkIndex();
-                float[] vector = embeddingService.embed(nullToEmpty(chunk.getSection()) + "\n" + chunk.getContent());
-                vectorStore.upsert(vectorId, doc.getId(), chunk.getContent(),
-                        vector, buildMetadata(doc, chunk.getSection(), chunk.getChunkIndex()));
-            }
+            upsertChunks(doc, chunkMapper.findByDocumentId(doc.getId()));
         }
         searchService.invalidateCache();
         return indexedChunks.size();
@@ -303,11 +316,7 @@ public class KnowledgeService {
                 throw BizException.badRequest("文档没有可索引的分块，请先重建索引");
             }
             vectorStore.deleteByDocumentId(docId);
-            for (KbChunk kc : chunks) {
-                String vectorId = StringUtils.hasText(kc.getVectorId()) ? kc.getVectorId() : "doc_" + docId + "_chunk_" + kc.getChunkIndex();
-                float[] vector = embeddingService.embed(nullToEmpty(kc.getSection()) + "\n" + kc.getContent());
-                vectorStore.upsert(vectorId, docId, kc.getContent(), vector, buildMetadata(doc, kc.getSection(), kc.getChunkIndex()));
-            }
+            upsertChunks(doc, chunks);
         } else {
             vectorStore.deleteByDocumentId(docId);
         }
@@ -336,12 +345,7 @@ public class KnowledgeService {
         documentMapper.updateMeta(docId, title, version, effectiveAt, expiresAt, docType, now);
         KbDocument updated = requireDocument(docId);
         if (STATUS_PUBLISHED.equals(updated.getStatus()) && Boolean.TRUE.equals(updated.getEnabled())) {
-            List<KbChunk> chunks = chunkMapper.findByDocumentId(docId);
-            for (KbChunk kc : chunks) {
-                String vectorId = StringUtils.hasText(kc.getVectorId()) ? kc.getVectorId() : "doc_" + docId + "_chunk_" + kc.getChunkIndex();
-                float[] vector = embeddingService.embed(nullToEmpty(kc.getSection()) + "\n" + kc.getContent());
-                vectorStore.upsert(vectorId, docId, kc.getContent(), vector, buildMetadata(updated, kc.getSection(), kc.getChunkIndex()));
-            }
+            upsertChunks(updated, chunkMapper.findByDocumentId(docId));
         }
         searchService.invalidateCache();
         auditService.log("KB_DOCUMENT_META", "kb_document", String.valueOf(docId), "更新文档元数据：" + title);

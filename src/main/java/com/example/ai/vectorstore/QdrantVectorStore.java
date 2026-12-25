@@ -50,20 +50,32 @@ public class QdrantVectorStore implements KnowledgeVectorStore {
 
     @Override
     public void upsert(String chunkId, Long documentId, String content, float[] vector, Map<String, Object> metadata) {
-        ensureCollection();
-        Map<String, Object> payload = new LinkedHashMap<>();
-        if (metadata != null) {
-            payload.putAll(metadata);
+        upsertBatch(List.of(new VectorPoint(chunkId, documentId, content, vector, metadata)));
+    }
+
+    @Override
+    public void upsertBatch(List<VectorPoint> points) {
+        if (points == null || points.isEmpty()) {
+            return;
         }
-        payload.put("chunkId", chunkId);
-        payload.put("documentId", documentId);
-        payload.put("content", content);
-        Map<String, Object> point = new LinkedHashMap<>();
-        point.put("id", UUID.nameUUIDFromBytes(chunkId.getBytes(StandardCharsets.UTF_8)).toString());
-        point.put("vector", toList(vector));
-        point.put("payload", payload);
+        ensureCollection();
+        List<Map<String, Object>> qdrantPoints = new ArrayList<>(points.size());
+        for (VectorPoint point : points) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            if (point.metadata() != null) {
+                payload.putAll(point.metadata());
+            }
+            payload.put("chunkId", point.chunkId());
+            payload.put("documentId", point.documentId());
+            payload.put("content", point.content());
+            Map<String, Object> qdrantPoint = new LinkedHashMap<>();
+            qdrantPoint.put("id", UUID.nameUUIDFromBytes(point.chunkId().getBytes(StandardCharsets.UTF_8)).toString());
+            qdrantPoint.put("vector", toList(point.vector()));
+            qdrantPoint.put("payload", payload);
+            qdrantPoints.add(qdrantPoint);
+        }
         client.put().uri("/collections/{c}/points?wait=true", collection).contentType(MediaType.APPLICATION_JSON)
-                .body(Map.of("points", List.of(point))).retrieve().toBodilessEntity();
+                .body(Map.of("points", qdrantPoints)).retrieve().toBodilessEntity();
     }
 
     @Override

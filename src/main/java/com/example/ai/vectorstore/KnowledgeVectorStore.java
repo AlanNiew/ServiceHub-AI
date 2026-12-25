@@ -10,6 +10,15 @@ public interface KnowledgeVectorStore {
 
     void upsert(String chunkId, Long documentId, String content, float[] vector, Map<String, Object> metadata);
 
+    default void upsertBatch(List<VectorPoint> points) {
+        if (points == null) {
+            return;
+        }
+        for (VectorPoint point : points) {
+            upsert(point.chunkId(), point.documentId(), point.content(), point.vector(), point.metadata());
+        }
+    }
+
     void deleteByDocumentId(Long documentId);
 
     List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold);
