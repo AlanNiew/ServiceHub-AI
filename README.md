@@ -30,4 +30,6 @@ mvn test
 
 Database schema changes belong in new Flyway migrations under `src/main/resources/db/migration`, named `V<number>__description.sql`. Main code is organized by feature under `src/main/java/com/example/ai`; configuration, prompts, and seed knowledge live under `src/main/resources`.
 
+Order list requests accept `status`, `fromDate`, and `toDate` (`YYYY-MM-DD`) filters, for example `GET /api/orders?status=COMPLETED&fromDate=2026-12-01&toDate=2026-12-25`. The product catalog is stored in `product_catalog`; demo order items use matching catalog IDs.
+
 See [architecture](docs/architecture.md) for module boundaries and flows, [demo steps](docs/demo-script.md) for an end-to-end walkthrough, and `scripts/backup-database.sh` / `scripts/restore-database.sh` for compressed MySQL backup and restore. Set `MYSQL_PASSWORD`, and override `MYSQL_CONTAINER` if your Compose-generated container name differs. Test restores against a disposable database before relying on a backup.

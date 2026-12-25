@@ -1,6 +1,6 @@
 # Architecture
 
-The application is a modular monolith. Spring MVC controllers expose REST and SSE endpoints; feature services own business rules; MyBatis mappers persist data in MySQL. Flyway applies schema changes at startup. Redis backs production cache and rate limits, while local development uses H2 and in-memory adapters.
+The application is a modular monolith. Spring MVC controllers expose REST and SSE endpoints; feature services own business rules; MyBatis mappers persist data in MySQL. The order feature keeps item snapshots and a separate product catalog. Flyway applies schema changes at startup. Redis backs production cache and rate limits, while local development uses H2 and in-memory adapters.
 
 ```mermaid
 flowchart LR

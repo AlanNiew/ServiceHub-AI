@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -26,11 +27,22 @@ public class OrderService {
     }
 
     public PageResult<Order> list(Long userId, String status, int page, int size) {
+        return list(userId, status, null, null, page, size);
+    }
+
+    public PageResult<Order> list(Long userId, String status, LocalDate fromDate, LocalDate toDate,
+                                  int page, int size) {
+        if (fromDate != null && toDate != null && fromDate.isAfter(toDate)) {
+            throw BizException.badRequest("开始日期不能晚于结束日期");
+        }
         int p = Math.max(page, 1);
         int s = Math.min(Math.max(size, 1), 100);
         String normalized = normalizeStatus(status);
-        long total = orderMapper.countPage(userId, normalized);
-        List<Order> records = orderMapper.selectPage(userId, normalized, (p - 1) * s, s);
+        LocalDateTime fromInclusive = fromDate == null ? null : fromDate.atStartOfDay();
+        LocalDateTime toExclusive = toDate == null ? null : toDate.plusDays(1).atStartOfDay();
+        long total = orderMapper.countPageByFilter(userId, normalized, fromInclusive, toExclusive);
+        List<Order> records = orderMapper.selectPageByFilter(userId, normalized, fromInclusive, toExclusive,
+                (p - 1) * s, s);
         return PageResult.of(records, total, p, s);
     }
 

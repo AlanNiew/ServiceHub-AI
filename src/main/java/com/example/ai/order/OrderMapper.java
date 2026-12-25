@@ -52,6 +52,34 @@ public interface OrderMapper {
             + "</script>")
     long countPage(@Param("userId") Long userId, @Param("status") String status);
 
+    @Select("<script>"
+            + "SELECT * FROM customer_order "
+            + "<where>"
+            + "<if test='userId != null'> AND user_id = #{userId} </if>"
+            + "<if test='status != null and status != \"\"'> AND status = #{status} </if>"
+            + "<if test='fromInclusive != null'> AND order_time &gt;= #{fromInclusive} </if>"
+            + "<if test='toExclusive != null'> AND order_time &lt; #{toExclusive} </if>"
+            + "</where>"
+            + " ORDER BY id DESC LIMIT #{limit} OFFSET #{offset}"
+            + "</script>")
+    List<Order> selectPageByFilter(@Param("userId") Long userId, @Param("status") String status,
+                                   @Param("fromInclusive") LocalDateTime fromInclusive,
+                                   @Param("toExclusive") LocalDateTime toExclusive,
+                                   @Param("offset") int offset, @Param("limit") int limit);
+
+    @Select("<script>"
+            + "SELECT COUNT(*) FROM customer_order "
+            + "<where>"
+            + "<if test='userId != null'> AND user_id = #{userId} </if>"
+            + "<if test='status != null and status != \"\"'> AND status = #{status} </if>"
+            + "<if test='fromInclusive != null'> AND order_time &gt;= #{fromInclusive} </if>"
+            + "<if test='toExclusive != null'> AND order_time &lt; #{toExclusive} </if>"
+            + "</where>"
+            + "</script>")
+    long countPageByFilter(@Param("userId") Long userId, @Param("status") String status,
+                           @Param("fromInclusive") LocalDateTime fromInclusive,
+                           @Param("toExclusive") LocalDateTime toExclusive);
+
     @Select("SELECT * FROM customer_order WHERE user_id = #{userId} ORDER BY id DESC LIMIT #{limit}")
     List<Order> findRecentByUserId(@Param("userId") Long userId, @Param("limit") int limit);
 

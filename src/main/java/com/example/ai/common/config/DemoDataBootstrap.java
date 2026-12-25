@@ -11,6 +11,8 @@ import com.example.ai.order.OrderItem;
 import com.example.ai.order.OrderItemMapper;
 import com.example.ai.order.OrderMapper;
 import com.example.ai.order.OrderStatus;
+import com.example.ai.order.Product;
+import com.example.ai.order.ProductMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -38,6 +40,7 @@ public class DemoDataBootstrap implements ApplicationRunner {
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;
     private final LogisticsMapper logisticsMapper;
+    private final ProductMapper productMapper;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -45,6 +48,7 @@ public class DemoDataBootstrap implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         UserAccount customer = ensureUser("demo_customer", "演示客户", UserRole.CUSTOMER);
         ensureUser("demo_agent", "演示客服", UserRole.AGENT);
+        seedProducts();
         if (orderMapper.countPage(customer.getId(), null) > 0) {
             return;
         }
@@ -54,6 +58,27 @@ public class DemoDataBootstrap implements ApplicationRunner {
             seedOrder(customer.getId(), i + 1, status, now);
         }
         log.info("Seeded {} demo orders for user {}", ORDER_COUNT, customer.getUsername());
+    }
+
+    private void seedProducts() {
+        LocalDateTime now = LocalDateTime.now();
+        for (int i = 1; i <= ORDER_COUNT; i++) {
+            String productId = productId(i);
+            if (productMapper.findById(productId) != null) {
+                continue;
+            }
+            BigDecimal price = BigDecimal.valueOf(50L + i * 10L).setScale(2);
+            productMapper.insert(Product.builder()
+                    .productId(productId)
+                    .productName("演示商品 " + i)
+                    .category("GENERAL")
+                    .price(price)
+                    .stock(100)
+                    .enabled(true)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .build());
+        }
     }
 
     private UserAccount ensureUser(String username, String displayName, UserRole role) {
@@ -113,7 +138,7 @@ public class DemoDataBootstrap implements ApplicationRunner {
 
         OrderItem item = OrderItem.builder()
                 .orderId(order.getId())
-                .productId((long) sequence)
+                .productId(productId(sequence))
                 .skuName("DEMO-SKU-" + sequence)
                 .productName("演示商品 " + sequence)
                 .category("GENERAL")
@@ -127,6 +152,10 @@ public class DemoDataBootstrap implements ApplicationRunner {
         if (shipTime != null) {
             seedLogistics(order, status == OrderStatus.COMPLETED, shipTime, now);
         }
+    }
+
+    private static String productId(int sequence) {
+        return String.format("DEMO-P-%03d", sequence);
     }
 
     private void seedLogistics(Order order, boolean delivered, LocalDateTime shippedAt, LocalDateTime now) {

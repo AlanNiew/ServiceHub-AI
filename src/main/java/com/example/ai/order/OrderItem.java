@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 public class OrderItem {
     private Long id;
     private Long orderId;
-    private Long productId;
+    private String productId;
     private String skuName;
     private String productName;
     private String category;

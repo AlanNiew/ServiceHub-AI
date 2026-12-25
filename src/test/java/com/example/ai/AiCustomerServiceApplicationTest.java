@@ -2,6 +2,8 @@ package com.example.ai;
 
 import com.example.ai.order.Order;
 import com.example.ai.order.OrderMapper;
+import com.example.ai.order.OrderItemMapper;
+import com.example.ai.order.ProductMapper;
 import com.example.ai.auth.UserAccount;
 import com.example.ai.auth.UserMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -43,6 +45,12 @@ class AiCustomerServiceApplicationTest {
 
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired
+    private ProductMapper productMapper;
+
+    @Autowired
+    private OrderItemMapper orderItemMapper;
 
     @Test
     void applicationContextStartsWithTestProfile() {
@@ -155,6 +163,30 @@ class AiCustomerServiceApplicationTest {
         Order updatedOrder = orderMapper.findById(order.getId());
         assertTrue("COMPLETED".equals(updatedOrder.getStatus()), "partial refund must retain completed order status");
         assertTrue(new BigDecimal("5.00").compareTo(updatedOrder.getRefundedAmount()) == 0);
+    }
+
+    @Test
+    void orderListFiltersByInclusiveDateRangeAndRejectsReversedRange() throws Exception {
+        UserAccount customer = userMapper.findByUsername("demo_customer");
+        Order order = orderMapper.selectPage(customer.getId(), null, 0, 20).get(0);
+        assertTrue(productMapper.countEnabled() >= 20, "demo catalog should contain at least 20 products");
+        assertTrue(productMapper.findById(orderItemMapper.findByOrderId(order.getId()).get(0).getProductId()) != null,
+                "demo order items should refer to catalog products");
+        String date = order.getOrderTime().toLocalDate().toString();
+        String token = login("demo_customer", "Demo123456");
+
+        mockMvc.perform(get("/api/orders")
+                        .param("status", order.getStatus())
+                        .param("fromDate", date)
+                        .param("toDate", date)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total", is(1)));
+        mockMvc.perform(get("/api/orders")
+                        .param("fromDate", "2026-12-26")
+                        .param("toDate", "2026-12-25")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest());
     }
 
     private String login(String username, String password) throws Exception {

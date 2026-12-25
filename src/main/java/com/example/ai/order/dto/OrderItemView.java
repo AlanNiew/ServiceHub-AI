@@ -6,7 +6,7 @@ import java.math.BigDecimal;
 
 public record OrderItemView(
         Long id,
-        Long productId,
+        String productId,
         String skuName,
         String productName,
         String category,
