@@ -87,7 +87,7 @@ app:
     model: ${AI_MODEL:gpt-4o-mini}
     base-url: ${AI_BASE_URL:https://api.openai.com}
     api-key: ${AI_API_KEY:}
-    timeout-seconds: 30
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:30}
     max-retries: ${AI_MAX_RETRIES:1}
     temperature: 0.2
     max-history-messages: 10

@@ -1,6 +1,12 @@
 package com.example.ai.monitor;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.concurrent.TimeUnit;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,13 +17,26 @@ import java.util.concurrent.atomic.AtomicLong;
  * In-process metrics for AI calls and agent tool executions (exposed via /api/monitor/overview).
  */
 @Component
+@RequiredArgsConstructor
 public class AiMetrics {
+
+    private final MeterRegistry meterRegistry;
 
     private final ConcurrentHashMap<String, Stat> scenes = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Stat> tools = new ConcurrentHashMap<>();
 
     public void recordAi(String scene, String status, long durationMs, int promptTokens, int completionTokens) {
-        Stat stat = scenes.computeIfAbsent(scene == null ? "UNKNOWN" : scene, k -> new Stat());
+        String normalizedScene = scene == null ? "UNKNOWN" : scene;
+        String normalizedStatus = status == null ? "UNKNOWN" : status;
+        Stat stat = scenes.computeIfAbsent(normalizedScene, k -> new Stat());
+        Counter.builder("ai.calls").tag("scene", normalizedScene).tag("status", normalizedStatus)
+                .register(meterRegistry).increment();
+        Counter.builder("ai.tokens").tag("scene", normalizedScene).tag("type", "prompt")
+                .register(meterRegistry).increment(Math.max(promptTokens, 0));
+        Counter.builder("ai.tokens").tag("scene", normalizedScene).tag("type", "completion")
+                .register(meterRegistry).increment(Math.max(completionTokens, 0));
+        Timer.builder("ai.call.duration").tag("scene", normalizedScene).tag("status", normalizedStatus)
+                .register(meterRegistry).record(Math.max(durationMs, 0), TimeUnit.MILLISECONDS);
         stat.calls.incrementAndGet();
         if ("SUCCESS".equals(status)) {
             stat.success.incrementAndGet();
@@ -33,7 +52,13 @@ public class AiMetrics {
     }
 
     public void recordTool(String toolName, boolean success, long durationMs) {
-        Stat stat = tools.computeIfAbsent(toolName == null ? "unknown" : toolName, k -> new Stat());
+        String normalizedTool = toolName == null ? "unknown" : toolName;
+        String status = success ? "success" : "failure";
+        Stat stat = tools.computeIfAbsent(normalizedTool, k -> new Stat());
+        Counter.builder("agent.tool.calls").tag("tool", normalizedTool).tag("status", status)
+                .register(meterRegistry).increment();
+        Timer.builder("agent.tool.duration").tag("tool", normalizedTool).tag("status", status)
+                .register(meterRegistry).record(Math.max(durationMs, 0), TimeUnit.MILLISECONDS);
         stat.calls.incrementAndGet();
         if (success) {
             stat.success.incrementAndGet();
