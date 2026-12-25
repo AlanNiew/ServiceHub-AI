@@ -113,8 +113,8 @@ public class ChatController {
                 emitter.complete();
             } catch (Exception e) {
                 log.warn("Streaming chat failed: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
-                String message = e.getMessage() == null ? "AI 服务暂时不可用，请稍后重试" : e.getMessage();
-                boolean sent = sendEvent(emitter, sendLock, "error", Map.of("message", message));
+                boolean sent = sendEvent(emitter, sendLock, "error",
+                        Map.of("message", "AI 服务暂时不可用，请稍后重试"));
                 if (sent) {
                     emitter.complete();
                 } else {
