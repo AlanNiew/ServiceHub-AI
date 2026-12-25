@@ -9,7 +9,7 @@ This is a Java 17 / Spring Boot modular monolith built with Maven. Production co
 - `mvn spring-boot:run` — run locally with the default `dev` profile and local AI, H2, in-memory cache, and vector store.
 - `mvn test` — run unit and Spring integration tests.
 - `mvn clean verify` — clean, test, and package the executable jar.
-- `docker compose up --build` — start the containerized application and dependencies; copy `.env.example` to `.env` and set local secrets first.
+- `docker compose --profile app up --build` — start the containerized application, dependencies, Nginx, and monitoring; copy `.env.example` to `.env` and set local secrets first.
 - `mvn -Dtest=RagEvaluationTest test` — run the 30-question local retrieval evaluation.
 
 ## Coding Style & Naming
