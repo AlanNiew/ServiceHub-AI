@@ -77,12 +77,25 @@ public class QdrantVectorStore implements KnowledgeVectorStore {
     @Override
     @SuppressWarnings("unchecked")
     public List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold) {
+        return search(queryVector, topK, scoreThreshold, null);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold, List<Long> documentIds) {
+        if (documentIds != null && documentIds.isEmpty()) {
+            return List.of();
+        }
         ensureCollection();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("vector", toList(queryVector));
         body.put("limit", topK);
         body.put("with_payload", true);
         body.put("score_threshold", scoreThreshold);
+        if (documentIds != null) {
+            body.put("filter", Map.of("must", List.of(Map.of("key", "documentId",
+                    "match", Map.of("any", documentIds)))));
+        }
         Map<String, Object> response = client.post().uri("/collections/{c}/points/search", collection)
                 .contentType(MediaType.APPLICATION_JSON).body(body).retrieve().body(Map.class);
         List<VectorHit> hits = new ArrayList<>();

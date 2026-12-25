@@ -35,6 +35,8 @@ public class KnowledgeSearchService {
 
     private final EmbeddingService embeddingService;
     private final KnowledgeVectorStore vectorStore;
+    private final KbDocumentMapper documentMapper;
+    private final KbBaseMapper baseMapper;
     private final CacheStore cacheStore;
     private final AppProperties properties;
 
@@ -55,8 +57,21 @@ public class KnowledgeSearchService {
     }
 
     public SearchOutcome searchWithMeta(String query, Integer topK) {
+        return searchWithMeta(query, topK, null);
+    }
+
+    public SearchOutcome searchWithMeta(String query, Integer topK, Long baseId) {
         if (!StringUtils.hasText(query)) {
             throw BizException.badRequest("检索问题不能为空");
+        }
+        if (baseId != null) {
+            KbBase base = baseMapper.findById(baseId);
+            if (base == null) {
+                throw BizException.notFound("知识库不存在");
+            }
+            if (!Boolean.TRUE.equals(base.getEnabled())) {
+                throw BizException.badRequest("知识库已停用");
+            }
         }
         int k = topK == null || topK <= 0 ? Math.max(1, properties.getVector().getTopK()) : Math.min(topK, 20);
         double threshold = properties.getVector().getScoreThreshold();
@@ -64,7 +79,8 @@ public class KnowledgeSearchService {
         long start = System.currentTimeMillis();
 
         String version = cacheStore.get(VERSION_KEY).orElse("0");
-        String cacheKey = "kb:search:" + version + ":" + sha256(normalizedQuery + "|" + k + "|" + threshold);
+        String cacheKey = "kb:search:" + version + ":" + sha256(normalizedQuery + "|" + k + "|" + threshold
+                + "|base=" + (baseId == null ? "all" : baseId));
         Optional<String> cached = cacheStore.get(cacheKey);
         if (cached.isPresent()) {
             try {
@@ -82,7 +98,8 @@ public class KnowledgeSearchService {
 
         cacheMisses.incrementAndGet();
         float[] queryVector = embeddingService.embed(normalizedQuery);
-        List<VectorHit> hits = vectorStore.search(queryVector, k, threshold);
+        List<Long> documentIds = baseId == null ? null : documentMapper.findPublishedIdsByBaseId(baseId);
+        List<VectorHit> hits = vectorStore.search(queryVector, k, threshold, documentIds);
         try {
             List<CachedHit> toCache = hits.stream()
                     .map(h -> new CachedHit(h.chunkId(), h.documentId(), h.content(), h.score(), h.metadata()))

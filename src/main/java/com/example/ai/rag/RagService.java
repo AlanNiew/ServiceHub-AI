@@ -52,6 +52,10 @@ public class RagService {
     private final AppProperties props;
 
     public RagResponse query(AuthPrincipal principal, String question, Integer topK) {
+        return query(principal, question, topK, null);
+    }
+
+    public RagResponse query(AuthPrincipal principal, String question, Integer topK, Long baseId) {
         long start = System.currentTimeMillis();
         String traceId = TraceContext.currentTraceId();
         String version = promptService.currentRagVersion();
@@ -60,7 +64,7 @@ public class RagService {
             throw BizException.badRequest("问题不能为空");
         }
 
-        KnowledgeSearchService.SearchOutcome outcome = searchService.searchWithMeta(q, topK);
+        KnowledgeSearchService.SearchOutcome outcome = searchService.searchWithMeta(q, topK, baseId);
         List<VectorHit> hits = outcome.hits() == null ? List.of() : outcome.hits();
         List<CitationView> citations = toCitations(hits);
         int max = Math.max(1, props.getRag().getMaxCitations());
@@ -151,17 +155,12 @@ public class RagService {
             String version = hit.metaString("version");
             String effectiveAt = hit.metaString("effectiveAt");
             String content = PromptGuard.sanitizeContext(SensitiveMasker.truncate(hit.content(), 1600));
-            sb.append("[资料").append(used).append("] 《").append(title).append("》");
-            if (StringUtils.hasText(section)) {
-                sb.append(" / 章节：").append(section);
-            }
-            if (StringUtils.hasText(version)) {
-                sb.append(" / 版本：").append(version);
-            }
-            if (StringUtils.hasText(effectiveAt)) {
-                sb.append(" / 生效日期：").append(effectiveAt);
-            }
-            sb.append(" / 相关度：").append(hit.score()).append('\n');
+            sb.append('[').append(used).append("] documentId=").append(hit.documentId())
+                    .append(" | title=").append(title)
+                    .append(" | section=").append(safe(section, ""))
+                    .append(" | version=").append(safe(version, ""))
+                    .append(" | effective=").append(safe(effectiveAt, ""))
+                    .append(" | score=").append(hit.score()).append('\n');
             sb.append(content).append("\n\n");
         }
         return sb.toString().trim();

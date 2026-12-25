@@ -4,9 +4,11 @@ import com.example.ai.common.api.ApiResponse;
 import com.example.ai.common.api.PageResult;
 import com.example.ai.common.security.AuthPrincipal;
 import com.example.ai.common.security.SecurityUtils;
+import com.example.ai.knowledge.dto.CreateKnowledgeBaseRequest;
 import com.example.ai.knowledge.dto.DocumentDetailView;
 import com.example.ai.knowledge.dto.DocumentView;
 import com.example.ai.knowledge.dto.EnabledRequest;
+import com.example.ai.knowledge.dto.KnowledgeBaseView;
 import com.example.ai.knowledge.dto.MetadataRequest;
 import com.example.ai.knowledge.dto.SearchResponse;
 import lombok.RequiredArgsConstructor;
@@ -24,8 +26,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import jakarta.validation.Valid;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,6 +41,17 @@ import java.util.Map;
 public class KnowledgeController {
 
     private final KnowledgeService knowledgeService;
+
+    @GetMapping("/bases")
+    public ApiResponse<List<KnowledgeBaseView>> listBases() {
+        return ApiResponse.ok(knowledgeService.listBases());
+    }
+
+    @PostMapping("/bases")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<KnowledgeBaseView> createBase(@Valid @RequestBody CreateKnowledgeBaseRequest request) {
+        return ApiResponse.ok(knowledgeService.createBase(request));
+    }
 
     @GetMapping("/documents")
     public ApiResponse<PageResult<DocumentView>> list(
@@ -61,9 +76,11 @@ public class KnowledgeController {
             @RequestParam(required = false) String version,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate effectiveAt,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate expiresAt,
-            @RequestParam(required = false) String docType) {
+            @RequestParam(required = false) String docType,
+            @RequestParam(required = false) Long baseId) {
         AuthPrincipal principal = SecurityUtils.currentUser();
-        return ApiResponse.ok(knowledgeService.upload(file, title, version, effectiveAt, expiresAt, docType, principal.id()));
+        return ApiResponse.ok(knowledgeService.upload(file, title, version, effectiveAt, expiresAt, docType, baseId,
+                principal.id()));
     }
 
     @PutMapping("/documents/{id}/metadata")
@@ -93,8 +110,9 @@ public class KnowledgeController {
 
     @GetMapping("/search")
     public ApiResponse<SearchResponse> search(@RequestParam("query") String query,
-                                              @RequestParam(required = false) Integer topK) {
-        return ApiResponse.ok(knowledgeService.search(query, topK));
+                                              @RequestParam(required = false) Integer topK,
+                                              @RequestParam(required = false) Long baseId) {
+        return ApiResponse.ok(knowledgeService.search(query, topK, baseId));
     }
 
     @GetMapping("/stats")

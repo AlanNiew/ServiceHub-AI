@@ -31,8 +31,19 @@ public class InMemoryVectorStore implements KnowledgeVectorStore {
 
     @Override
     public List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold) {
+        return search(queryVector, topK, scoreThreshold, null);
+    }
+
+    @Override
+    public List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold, List<Long> documentIds) {
+        if (documentIds != null && documentIds.isEmpty()) {
+            return List.of();
+        }
         List<VectorHit> hits = new ArrayList<>();
         for (Entry e : entries.values()) {
+            if (documentIds != null && !documentIds.contains(e.documentId())) {
+                continue;
+            }
             double score = LocalEmbeddingModel.cosine(queryVector, e.vector());
             if (score >= scoreThreshold) {
                 hits.add(new VectorHit(e.chunkId(), e.documentId(), e.content(), round(score), e.metadata()));

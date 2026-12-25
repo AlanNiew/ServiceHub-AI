@@ -20,7 +20,7 @@ flowchart LR
 ## Important flows
 
 - **Chat:** authenticate, load the caller's session, classify/answer, validate any tool request against the authenticated principal, persist messages and tool traces, and return a response or SSE events.
-- **Knowledge:** parse and chunk documents, persist metadata and chunks, generate embeddings, and search only enabled content. The model response carries chunk citations.
+- **Knowledge:** manage multiple enabled knowledge bases, parse and chunk documents, persist metadata and chunks, generate embeddings, and scope searches to published documents in the requested base. The model response carries chunk citations.
 - **After-sales:** check order ownership and Java eligibility rules, create a pending application with idempotency protection, then require staff approval before simulated refund execution. Approval uses status-conditional updates and records audit actions.
 
 ## Runtime and operations

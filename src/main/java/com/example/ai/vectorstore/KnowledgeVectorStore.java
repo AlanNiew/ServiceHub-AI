@@ -14,6 +14,8 @@ public interface KnowledgeVectorStore {
 
     List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold);
 
+    List<VectorHit> search(float[] queryVector, int topK, double scoreThreshold, List<Long> documentIds);
+
     long count();
 
     void clear();

@@ -65,6 +65,9 @@ public interface KbDocumentMapper {
     @Select("SELECT COUNT(*) FROM kb_document WHERE enabled = TRUE AND status = 'PUBLISHED'")
     long countPublished();
 
+    @Select("SELECT id FROM kb_document WHERE base_id = #{baseId} AND enabled = TRUE AND status = 'PUBLISHED' ORDER BY id ASC")
+    List<Long> findPublishedIdsByBaseId(Long baseId);
+
     @Update("UPDATE kb_document SET status = #{status}, chunk_count = #{chunkCount}, error_message = #{errorMessage}, updated_at = #{updatedAt} WHERE id = #{id}")
     int updateStatus(@Param("id") Long id, @Param("status") String status, @Param("chunkCount") int chunkCount,
                      @Param("errorMessage") String errorMessage, @Param("updatedAt") LocalDateTime updatedAt);

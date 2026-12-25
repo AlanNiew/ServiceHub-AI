@@ -4,6 +4,8 @@ import com.example.ai.order.Order;
 import com.example.ai.order.OrderMapper;
 import com.example.ai.order.OrderItemMapper;
 import com.example.ai.order.ProductMapper;
+import com.example.ai.knowledge.KnowledgeService;
+import com.example.ai.knowledge.dto.CreateKnowledgeBaseRequest;
 import com.example.ai.auth.UserAccount;
 import com.example.ai.auth.UserMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -14,6 +16,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.util.Map;
 import java.util.UUID;
@@ -51,6 +54,9 @@ class AiCustomerServiceApplicationTest {
 
     @Autowired
     private OrderItemMapper orderItemMapper;
+
+    @Autowired
+    private KnowledgeService knowledgeService;
 
     @Test
     void applicationContextStartsWithTestProfile() {
@@ -187,6 +193,36 @@ class AiCustomerServiceApplicationTest {
                         .param("toDate", "2026-12-25")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void knowledgeSearchIsScopedToTheSelectedKnowledgeBase() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var targetBase = knowledgeService.createBase(new CreateKnowledgeBaseRequest("Scoped KB " + suffix,
+                "Integration test base"));
+        var otherBase = knowledgeService.createBase(new CreateKnowledgeBaseRequest("Other KB " + suffix,
+                "Isolation target"));
+        String title = "Unique telescope policy " + suffix;
+        String body = "The zorvax telescope warranty requires a violet calibration seal before the observatory accepts a repair.";
+        MockMultipartFile file = new MockMultipartFile("file", "telescope-policy.md", "text/markdown",
+                body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var uploaded = knowledgeService.upload(file, title, "v1", null, null, "test", targetBase.id(), null);
+
+        var selectedResults = knowledgeService.search("zorvax telescope violet calibration seal", 5, targetBase.id());
+        var isolatedResults = knowledgeService.search("zorvax telescope violet calibration seal", 5, otherBase.id());
+
+        assertTrue(selectedResults.hits().stream().anyMatch(hit -> uploaded.title().equals(hit.title())));
+        assertTrue(isolatedResults.hits().isEmpty(), "knowledge search must not leak chunks across bases");
+    }
+
+    @Test
+    void knowledgeBaseCreationRequiresAdminRole() throws Exception {
+        String customerToken = login("demo_customer", "Demo123456");
+        mockMvc.perform(post("/api/knowledge/bases")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("name", "Unauthorized KB"))))
+                .andExpect(status().isForbidden());
     }
 
     private String login(String username, String password) throws Exception {

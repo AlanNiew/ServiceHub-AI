@@ -11,6 +11,7 @@ public record RagRequest(
         String question,
         @Min(value = 1, message = "topK 最小为 1")
         @Max(value = 20, message = "topK 最大为 20")
-        Integer topK
+        Integer topK,
+        Long baseId
 ) {
 }

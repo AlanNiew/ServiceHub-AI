@@ -1,5 +1,8 @@
 package com.example.ai.knowledge;
 
+import com.example.ai.common.security.AuthPrincipal;
+import com.example.ai.rag.RagResponse;
+import com.example.ai.rag.RagService;
 import com.example.ai.common.config.AppProperties;
 import com.example.ai.chat.llm.local.LocalEmbeddingModel;
 import com.example.ai.vectorstore.InMemoryVectorStore;
@@ -45,6 +48,9 @@ class RagEvaluationTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private RagService ragService;
+
     record EvalCase(String id, String question, String expectedTitle, String referenceAnswer,
                     List<String> expectedTerms) {
     }
@@ -75,6 +81,7 @@ class RagEvaluationTest {
         Metrics chunks300;
         Metrics chunks500;
         Metrics chunks800;
+        AnswerMetrics answerMetrics;
         try {
             top3 = evaluate(cases, 3);
             top5 = evaluate(cases, 5);
@@ -86,6 +93,8 @@ class RagEvaluationTest {
             lowThreshold = evaluate(cases, 5);
             properties.getVector().setScoreThreshold(0.25);
             highThreshold = evaluate(cases, 5);
+            properties.getVector().setScoreThreshold(originalThreshold);
+            answerMetrics = evaluateAnswers(cases);
         } finally {
             properties.getVector().setScoreThreshold(originalThreshold);
         }
@@ -102,6 +111,10 @@ class RagEvaluationTest {
                 + row("Chunks 300/50, Top-K 5, threshold " + originalThreshold, chunks300)
                 + row("Chunks 500/80, Top-K 5, threshold " + originalThreshold, chunks500)
                 + row("Chunks 800/120, Top-K 5, threshold " + originalThreshold, chunks800)
+                + "\n## Answer quality (local RAG generation)\n\n"
+                + "| Answer success | Expected source citation accuracy | Expected key-term coverage |\n|---:|---:|---:|\n"
+                + "| " + pct(answerMetrics.successRate()) + " | " + pct(answerMetrics.citationAccuracy())
+                + " | " + pct(answerMetrics.termCoverage()) + " |\n"
                 + "\nExpected source titles and reference answers are stored in `src/test/resources/rag-evaluation.json`.\n";
         Path reportPath = Path.of("target", "rag-evaluation-report.md");
         Files.createDirectories(reportPath.getParent());
@@ -109,6 +122,34 @@ class RagEvaluationTest {
 
         assertTrue(top5.hitRate() >= 0.60,
                 "top-5 source recall must reach 60%; report: " + reportPath.toAbsolutePath());
+        assertTrue(answerMetrics.successRate() >= 0.60,
+                "local RAG answer success must reach 60%; report: " + reportPath.toAbsolutePath());
+        assertTrue(answerMetrics.citationAccuracy() >= 0.60,
+                "local RAG must cite the expected source for at least 60% of cases; report: " + reportPath.toAbsolutePath());
+        assertTrue(answerMetrics.termCoverage() >= 0.50,
+                "local RAG answer key-term coverage must reach 50%; report: " + reportPath.toAbsolutePath());
+    }
+
+    private AnswerMetrics evaluateAnswers(List<EvalCase> cases) {
+        AuthPrincipal evaluator = new AuthPrincipal(1L, "rag-evaluator", "RAG Evaluator", "CUSTOMER");
+        int success = 0;
+        int citedExpectedSource = 0;
+        int coveredTerms = 0;
+        for (EvalCase testCase : cases) {
+            RagResponse response = ragService.query(evaluator, testCase.question(), 5);
+            if (response.matched() && !response.degraded() && !response.answer().isBlank()
+                    && !RagService.NO_ANSWER.equals(response.answer())) {
+                success++;
+            }
+            if (response.citations().stream().anyMatch(c -> testCase.expectedTitle().equals(c.title()))) {
+                citedExpectedSource++;
+            }
+            if (testCase.expectedTerms().stream().anyMatch(response.answer()::contains)) {
+                coveredTerms++;
+            }
+        }
+        return new AnswerMetrics(success / (double) cases.size(), citedExpectedSource / (double) cases.size(),
+                coveredTerms / (double) cases.size());
     }
 
     private Metrics evaluate(List<EvalCase> cases, int topK) {
@@ -209,6 +250,13 @@ class RagEvaluationTest {
                 + " | " + String.format("%.1f%%", metrics.termCoverage() * 100) + " |\n";
     }
 
+    private static String pct(double value) {
+        return String.format("%.1f%%", value * 100);
+    }
+
     private record Metrics(double hitRate, double precision, double mrr, double termCoverage) {
+    }
+
+    private record AnswerMetrics(double successRate, double citationAccuracy, double termCoverage) {
     }
 }

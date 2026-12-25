@@ -28,4 +28,12 @@ The test evaluates the bundled 15-document knowledge base with the local embeddi
 | Chunks 500/80, Top-K 5, threshold 0.16 | 86.7% | 44.4% | 0.778 | 76.7% |
 | Chunks 800/120, Top-K 5, threshold 0.16 | 86.7% | 44.4% | 0.778 | 76.7% |
 
-On this set, Top-K 10 adds no recall over Top-K 5 and lowers precision. Threshold 0.10 finds every expected source but returns a noisier result set. All three chunk size/overlap pairs produced the same aggregate metrics on this data. Keep the default threshold at 0.16 until a larger labeled set confirms the lower-threshold tradeoff. The current test measures retrieval grounding; it does not claim to score free-form model answer correctness.
+## Answer quality (local RAG generation)
+
+| Answer success | Expected source citation accuracy | Expected key-term coverage |
+|---:|---:|---:|
+| 86.7% | 86.7% | 80.0% |
+
+Answer success requires a retrieved match, a non-degraded generation, and an answer other than the no-answer fallback. Citation accuracy checks whether the expected source title appears in the answer citations. Key-term coverage checks whether at least one expected term appears verbatim in each generated answer. This is a deterministic local-provider baseline, not a semantic judge for arbitrary hosted model output.
+
+On this set, Top-K 10 adds no recall over Top-K 5 and lowers precision. Threshold 0.10 finds every expected source but returns a noisier result set. All three chunk size/overlap pairs produced the same aggregate metrics on this data. Keep the default threshold at 0.16 until a larger labeled set confirms the lower-threshold tradeoff.

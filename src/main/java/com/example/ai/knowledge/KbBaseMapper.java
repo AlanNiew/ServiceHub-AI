@@ -5,6 +5,8 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 
+import java.util.List;
+
 @Mapper
 public interface KbBaseMapper {
 
@@ -20,4 +22,7 @@ public interface KbBaseMapper {
 
     @Select("SELECT COUNT(*) FROM kb_base")
     long count();
+
+    @Select("SELECT * FROM kb_base ORDER BY id ASC")
+    List<KbBase> findAll();
 }

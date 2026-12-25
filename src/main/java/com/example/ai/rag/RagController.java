@@ -23,6 +23,6 @@ public class RagController {
     public ApiResponse<RagResponse> query(@Valid @RequestBody RagRequest request) {
         AuthPrincipal principal = SecurityUtils.currentUser();
         rateLimitService.checkRag(principal.id());
-        return ApiResponse.ok(ragService.query(principal, request.question(), request.topK()));
+        return ApiResponse.ok(ragService.query(principal, request.question(), request.topK(), request.baseId()));
     }
 }

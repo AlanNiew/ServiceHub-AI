@@ -1,19 +1,22 @@
 package com.example.ai.knowledge;
 
 import com.example.ai.audit.AuditService;
+import com.example.ai.common.api.PageResult;
 import com.example.ai.common.config.AppProperties;
 import com.example.ai.common.exception.BizException;
-import com.example.ai.common.api.PageResult;
 import com.example.ai.embedding.EmbeddingService;
 import com.example.ai.knowledge.dto.ChunkView;
+import com.example.ai.knowledge.dto.CreateKnowledgeBaseRequest;
 import com.example.ai.knowledge.dto.DocumentDetailView;
 import com.example.ai.knowledge.dto.DocumentView;
+import com.example.ai.knowledge.dto.KnowledgeBaseView;
 import com.example.ai.knowledge.dto.MetadataRequest;
 import com.example.ai.knowledge.dto.SearchHitView;
 import com.example.ai.knowledge.dto.SearchResponse;
 import com.example.ai.vectorstore.KnowledgeVectorStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -62,7 +65,7 @@ public class KnowledgeService {
 
     @Transactional
     public DocumentView upload(MultipartFile file, String title, String version, LocalDate effectiveAt,
-                               LocalDate expiresAt, String docType, Long userId) {
+                               LocalDate expiresAt, String docType, Long baseId, Long userId) {
         if (file == null || file.isEmpty()) {
             throw BizException.badRequest("请选择要上传的文档文件");
         }
@@ -82,9 +85,35 @@ public class KnowledgeService {
             throw BizException.badRequest("读取上传文件失败");
         }
         String text = parseText(bytes, fileType);
-        KbBase base = ensureBase();
+        KbBase base = resolveBase(baseId);
         return createAndProcess(base.getId(), filename, fileType, bytes.length, sha256(bytes), text, title, version,
                 effectiveAt, expiresAt, docType, userId);
+    }
+
+    public List<KnowledgeBaseView> listBases() {
+        return baseMapper.findAll().stream().map(KnowledgeBaseView::from).toList();
+    }
+
+    @Transactional
+    public KnowledgeBaseView createBase(CreateKnowledgeBaseRequest request) {
+        if (request == null || !StringUtils.hasText(request.name())) {
+            throw BizException.badRequest("知识库名称不能为空");
+        }
+        String name = request.name().trim();
+        if (baseMapper.findByName(name) != null) {
+            throw BizException.conflict("知识库名称已存在");
+        }
+        KbBase base = new KbBase();
+        base.setName(name);
+        base.setDescription(StringUtils.hasText(request.description()) ? request.description().trim() : null);
+        base.setEnabled(true);
+        base.setCreatedAt(LocalDateTime.now());
+        try {
+            baseMapper.insert(base);
+        } catch (DuplicateKeyException e) {
+            throw BizException.conflict("知识库名称已存在");
+        }
+        return KnowledgeBaseView.from(baseMapper.findById(base.getId()));
     }
 
     /**
@@ -334,7 +363,7 @@ public class KnowledgeService {
     public PageResult<DocumentView> list(Long baseId, String status, String keyword, int page, int size) {
         int p = Math.max(1, page);
         int s = Math.max(1, Math.min(size, 100));
-        Long base = baseId != null ? baseId : ensureBase().getId();
+        Long base = resolveBase(baseId).getId();
         String st = StringUtils.hasText(status) ? status.trim().toUpperCase(Locale.ROOT) : null;
         String kw = StringUtils.hasText(keyword) ? keyword.trim() : null;
         List<KbDocument> rows = documentMapper.selectPage(base, st, kw, (p - 1) * s, s);
@@ -349,7 +378,14 @@ public class KnowledgeService {
     }
 
     public SearchResponse search(String query, Integer topK) {
-        KnowledgeSearchService.SearchOutcome outcome = searchService.searchWithMeta(query, topK);
+        return search(query, topK, null);
+    }
+
+    public SearchResponse search(String query, Integer topK, Long baseId) {
+        if (baseId != null) {
+            resolveBase(baseId);
+        }
+        KnowledgeSearchService.SearchOutcome outcome = searchService.searchWithMeta(query, topK, baseId);
         List<SearchHitView> hits = outcome.hits().stream()
                 .map(h -> new SearchHitView(h.documentId(), h.metaString("title"), h.metaString("section"),
                         h.metaString("version"), h.metaString("effectiveAt"), round4(h.score()), h.content()))
@@ -393,6 +429,17 @@ public class KnowledgeService {
             created.setCreatedAt(LocalDateTime.now());
             baseMapper.insert(created);
             return baseMapper.findById(created.getId());
+        }
+        return base;
+    }
+
+    private KbBase resolveBase(Long baseId) {
+        KbBase base = baseId == null ? ensureBase() : baseMapper.findById(baseId);
+        if (base == null) {
+            throw BizException.notFound("知识库不存在");
+        }
+        if (!Boolean.TRUE.equals(base.getEnabled())) {
+            throw BizException.badRequest("知识库已停用");
         }
         return base;
     }
