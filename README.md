@@ -1,0 +1,33 @@
+# AI Customer Service
+
+Java 17 / Spring Boot service for customer support chat, knowledge retrieval, order and logistics lookup, and after-sales approval workflows.
+
+## Run locally
+
+Requirements: JDK 17 and Maven 3.9+.
+
+```bash
+mvn spring-boot:run
+```
+
+The default `dev` profile uses a local H2 database, in-memory cache/vector store, and local AI provider, so the application can start without external services. It seeds local-only accounts `demo_customer` and `demo_agent` (password `Demo123456`) and 20 example orders on first start. Set `AI_PROVIDER`, `AI_API_KEY`, and related variables to use a hosted model. API docs are available at `/swagger-ui.html`; health is at `/actuator/health`.
+
+## Start dependencies with Docker
+
+```bash
+docker compose up -d mysql redis qdrant
+mvn spring-boot:run -Dspring-boot.run.profiles=prod
+```
+
+Copy `.env.example` to `.env` and replace its sample values before using Compose. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `QDRANT_URL`, and a strong `JWT_SECRET` for the production profile; production startup fails if the JWT secret is missing, and demo data is disabled by default. To build and start the app container, Nginx proxy, and monitoring stack, run `docker compose --profile app up --build`. Nginx listens on port 80 and disables buffering for SSE. Prometheus is at `:9090`, Grafana at `:3000`; set `GRAFANA_ADMIN_PASSWORD` outside local development.
+
+## Build and tests
+
+```bash
+mvn clean package
+mvn test
+```
+
+Database schema changes belong in new Flyway migrations under `src/main/resources/db/migration`, named `V<number>__description.sql`. Main code is organized by feature under `src/main/java/com/example/ai`; configuration, prompts, and seed knowledge live under `src/main/resources`.
+
+See [architecture](docs/architecture.md) for module boundaries and flows, [demo steps](docs/demo-script.md) for an end-to-end walkthrough, and `scripts/backup-database.sh` / `scripts/restore-database.sh` for compressed MySQL backup and restore. Set `MYSQL_PASSWORD`, and override `MYSQL_CONTAINER` if your Compose-generated container name differs. Test restores against a disposable database before relying on a backup.

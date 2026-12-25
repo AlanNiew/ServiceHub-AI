@@ -14,8 +14,11 @@ target/
 # Local environment & secrets
 .env
 .env.local
+.env.*
+!.env.example
 data/
 logs/
+backups/
 
 # OS
 .DS_Store

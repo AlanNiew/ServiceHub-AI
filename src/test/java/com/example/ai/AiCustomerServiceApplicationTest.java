@@ -1,0 +1,168 @@
+package com.example.ai;
+
+import com.example.ai.order.Order;
+import com.example.ai.order.OrderMapper;
+import com.example.ai.auth.UserAccount;
+import com.example.ai.auth.UserMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.List;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class AiCustomerServiceApplicationTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private OrderMapper orderMapper;
+
+    @Autowired
+    private UserMapper userMapper;
+
+    @Test
+    void applicationContextStartsWithTestProfile() {
+        // Context startup verifies Spring wiring, H2 configuration, and Flyway migrations.
+    }
+
+    @Test
+    void protectedOrderEndpointRejectsAnonymousRequests() throws Exception {
+        mockMvc.perform(get("/api/orders"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void publicHealthCheckDoesNotExposeDependencyDetails() throws Exception {
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components").doesNotExist());
+    }
+
+    @Test
+    void customerCanRegisterLoginAndReadOwnProfile() throws Exception {
+        String username = "test_" + UUID.randomUUID().toString().substring(0, 8);
+        String password = "test-password-123";
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "username", username,
+                                "password", password,
+                                "displayName", "Integration Test"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username", is(username)));
+
+        String loginBody = mockMvc.perform(post("/api/auth/login")
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of(
+                                "username", username,
+                                "password", password))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode loginJson = objectMapper.readTree(loginBody);
+        String token = loginJson.path("data").path("token").asText();
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.username", is(username)));
+
+        List<Order> demoOrders = orderMapper.selectPage(null, null, 0, 100);
+        assertTrue(demoOrders.size() >= 20, "demo profile should seed at least 20 orders");
+        Long customerId = loginJson.path("data").path("user").path("id").asLong();
+        Order anotherCustomerOrder = demoOrders.stream()
+                .filter(order -> !order.getUserId().equals(customerId))
+                .findFirst().orElseThrow();
+        mockMvc.perform(get("/api/orders/" + anotherCustomerOrder.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void partialRefundIsIdempotentAndRequiresStaffApproval() throws Exception {
+        UserAccount demoCustomer = userMapper.findByUsername("demo_customer");
+        UserAccount demoAgent = userMapper.findByUsername("demo_agent");
+        assertTrue(demoCustomer != null && demoAgent != null, "local demo accounts should be seeded");
+        String customerToken = login("demo_customer", "Demo123456");
+        String agentToken = login("demo_agent", "Demo123456");
+
+        Order order = orderMapper.selectPage(demoCustomer.getId(), "COMPLETED", 0, 20).stream()
+                .filter(candidate -> candidate.getCompleteTime() != null
+                        && candidate.getCompleteTime().isAfter(LocalDateTime.now().minusDays(7)))
+                .findFirst().orElseThrow(() -> new AssertionError("expected an eligible completed demo order"));
+        mockMvc.perform(get("/api/aftersales/eligibility")
+                        .param("orderNo", order.getOrderNo())
+                        .param("type", "REFUND_ONLY")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.eligible", is(true)));
+
+        String idempotencyKey = "after-sales-test-" + UUID.randomUUID();
+        byte[] requestBody = objectMapper.writeValueAsBytes(Map.of(
+                "orderNo", order.getOrderNo(),
+                "type", "REFUND_ONLY",
+                "reason", "Integration test partial refund",
+                "requestedAmount", new BigDecimal("5.00")));
+        String submitBody = mockMvc.perform(post("/api/aftersales")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode submitted = objectMapper.readTree(submitBody).path("data");
+        long applicationId = submitted.path("id").asLong();
+
+        mockMvc.perform(post("/api/aftersales")
+                        .header("Authorization", "Bearer " + customerToken)
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id", is((int) applicationId)));
+        mockMvc.perform(get("/api/approvals/pending")
+                        .header("Authorization", "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/approvals/" + applicationId + "/approve")
+                        .header("Authorization", "Bearer " + agentToken)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"remark\":\"Approve integration test\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status", is("REFUNDED")));
+        Order updatedOrder = orderMapper.findById(order.getId());
+        assertTrue("COMPLETED".equals(updatedOrder.getStatus()), "partial refund must retain completed order status");
+        assertTrue(new BigDecimal("5.00").compareTo(updatedOrder.getRefundedAmount()) == 0);
+    }
+
+    private String login(String username, String password) throws Exception {
+        String response = mockMvc.perform(post("/api/auth/login")
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("username", username, "password", password))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(response).path("data").path("token").asText();
+    }
+}

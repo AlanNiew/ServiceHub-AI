@@ -368,8 +368,14 @@ public class AftersalesService {
             return;
         }
 
-        // Move the order to REFUNDED first: if the optimistic transition fails, nothing else is persisted.
-        orderService.transition(order, OrderStatus.REFUNDED, "售后退款成功，退款金额 ¥" + refund.getAmount());
+        BigDecimal remainingBeforeRefund = nz(order.getPayableAmount()).subtract(nz(order.getRefundedAmount()))
+                .max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        OrderStatus resultingOrderStatus = refund.getAmount().compareTo(remainingBeforeRefund) >= 0
+                ? OrderStatus.REFUNDED : statusBeforeRefund(order);
+        // Only a full refund closes the order; partial refunds restore its previous paid/shipping state.
+        orderService.transition(order, resultingOrderStatus,
+                "售后退款成功，退款金额 ¥" + refund.getAmount()
+                        + (resultingOrderStatus == OrderStatus.REFUNDED ? "，订单已全额退款" : "，订单仍有未退款金额"));
         String txnNo = "PAY" + now.format(NO_FORMAT) + randomSuffix();
         refundRecordMapper.updateResult(refund.getId(), RefundStatus.SUCCESS.name(), null, retryCount, txnNo, now, now);
         int rows = applicationMapper.updateStatus(application.getId(), expectedStatus,
@@ -383,6 +389,16 @@ public class AftersalesService {
                 "第 " + (retryCount + 1) + " 次退款成功，渠道流水号 " + txnNo);
         auditService.log("AFTERSALES_REFUND_SUCCESS", "AFTERSALES", application.getApplicationNo(),
                 "退款成功，金额 ¥" + refund.getAmount() + "，渠道流水号 " + txnNo);
+    }
+
+    private OrderStatus statusBeforeRefund(Order order) {
+        if (order.getCompleteTime() != null) {
+            return OrderStatus.COMPLETED;
+        }
+        if (order.getShipTime() != null) {
+            return OrderStatus.SHIPPED;
+        }
+        return OrderStatus.PAID;
     }
 
     private boolean shouldSimulateFailure() {

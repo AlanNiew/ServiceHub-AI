@@ -72,7 +72,7 @@ public interface OrderMapper {
             + "pay_time = COALESCE(#{payTime}, pay_time), ship_time = COALESCE(#{shipTime}, ship_time), "
             + "complete_time = COALESCE(#{completeTime}, complete_time), cancel_time = COALESCE(#{cancelTime}, cancel_time), "
             + "version = version + 1, updated_at = #{updatedAt} "
-            + "WHERE id = #{id} AND version = #{expectedVersion}")
+            + "WHERE id = #{id} AND version = #{version}")
     int updateStatus(Order order);
 
     @Update("UPDATE customer_order SET refunded_amount = refunded_amount + #{delta}, updated_at = #{updatedAt} WHERE id = #{id}")

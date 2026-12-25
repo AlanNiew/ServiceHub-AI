@@ -13,6 +13,11 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+management:
+  health:
+    redis:
+      enabled: false
+
 app:
   cache:
     type: memory

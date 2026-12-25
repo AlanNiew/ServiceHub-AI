@@ -6,7 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
 
 @SpringBootApplication
-@MapperScan("com.example.ai.**.mapper")
+@MapperScan(basePackages = "com.example.ai", annotationClass = org.apache.ibatis.annotations.Mapper.class)
 @EnableAsync
 public class AiCustomerServiceApplication {
 
