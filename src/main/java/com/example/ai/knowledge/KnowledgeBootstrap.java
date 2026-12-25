@@ -75,7 +75,9 @@ public class KnowledgeBootstrap implements ApplicationRunner {
                     log.warn("Failed to bootstrap knowledge document {}: {}", resource.getFilename(), e.getMessage());
                 }
             }
-            log.info("Knowledge bootstrap finished: candidates={}, loaded={}, skipped={}", ordered.size(), loaded, skipped);
+            int restoredVectors = knowledgeService.restorePublishedVectors();
+            log.info("Knowledge bootstrap finished: candidates={}, loaded={}, skipped={}, restoredVectors={}",
+                    ordered.size(), loaded, skipped, restoredVectors);
         } catch (Exception e) {
             log.warn("Knowledge bootstrap skipped: {}", e.getMessage());
         }

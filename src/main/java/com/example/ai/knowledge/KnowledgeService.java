@@ -228,6 +228,35 @@ public class KnowledgeService {
         return DocumentView.from(requireDocument(docId));
     }
 
+    /**
+     * Rebuilds the vector index from published relational chunks if the vector store is empty
+     * or its count no longer matches the enabled published chunk count. This recovers local
+     * in-memory indexes after an application restart and repairs incomplete persistent indexes.
+     *
+     * @return the number of vectors restored, or zero when the index was already consistent
+     */
+    public int restorePublishedVectors() {
+        List<KbDocument> documents = documentMapper.findPublished();
+        List<KbChunk> indexedChunks = documents.stream()
+                .flatMap(doc -> chunkMapper.findByDocumentId(doc.getId()).stream())
+                .toList();
+        if (vectorStore.count() == indexedChunks.size()) {
+            return 0;
+        }
+        vectorStore.clear();
+        for (KbDocument doc : documents) {
+            for (KbChunk chunk : chunkMapper.findByDocumentId(doc.getId())) {
+                String vectorId = StringUtils.hasText(chunk.getVectorId())
+                        ? chunk.getVectorId() : "doc_" + doc.getId() + "_chunk_" + chunk.getChunkIndex();
+                float[] vector = embeddingService.embed(nullToEmpty(chunk.getSection()) + "\n" + chunk.getContent());
+                vectorStore.upsert(vectorId, doc.getId(), chunk.getContent(),
+                        vector, buildMetadata(doc, chunk.getSection(), chunk.getChunkIndex()));
+            }
+        }
+        searchService.invalidateCache();
+        return indexedChunks.size();
+    }
+
     @Transactional
     public DocumentView updateEnabled(Long docId, Boolean enabled) {
         KbDocument doc = requireDocument(docId);
