@@ -227,6 +227,14 @@ class AiCustomerServiceApplicationTest {
                         .contentType(APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(Map.of("name", "Unauthorized KB"))))
                 .andExpect(status().isForbidden());
+
+        String adminToken = login("demo_admin", "Demo123456");
+        mockMvc.perform(post("/api/knowledge/bases")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("name", "Admin KB " + UUID.randomUUID()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled", is(true)));
     }
 
     @Test

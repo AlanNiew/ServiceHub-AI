@@ -10,7 +10,7 @@ Requirements: JDK 17 and Maven 3.9+.
 mvn spring-boot:run
 ```
 
-The default `dev` profile uses a local H2 database, in-memory cache/vector store, and local AI provider, so the application can start without external services. It seeds local-only accounts `demo_customer` and `demo_agent` (password `Demo123456`) and 20 example orders on first start. Set `AI_PROVIDER`, `AI_API_KEY`, and related variables to use a hosted model. API docs are available at `/swagger-ui.html`; health is at `/actuator/health`.
+The default `dev` profile uses a local H2 database, in-memory cache/vector store, and local AI provider, so the application can start without external services. It seeds local-only accounts `demo_customer`, `demo_agent`, and `demo_admin` (password `Demo123456`) and 20 example orders on first start. Set `AI_PROVIDER`, `AI_API_KEY`, and related variables to use a hosted model. API docs are available at `/swagger-ui.html`; health is at `/actuator/health`.
 
 ## Start dependencies with Docker
 

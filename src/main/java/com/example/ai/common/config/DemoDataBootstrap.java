@@ -48,6 +48,7 @@ public class DemoDataBootstrap implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         UserAccount customer = ensureUser("demo_customer", "演示客户", UserRole.CUSTOMER);
         ensureUser("demo_agent", "演示客服", UserRole.AGENT);
+        ensureUser("demo_admin", "演示管理员", UserRole.ADMIN);
         seedProducts();
         if (orderMapper.countPage(customer.getId(), null) > 0) {
             return;
