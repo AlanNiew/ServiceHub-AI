@@ -61,6 +61,7 @@ import java.util.regex.Pattern;
 public class AgentExecutor {
 
     public static final String DEGRADED_ANSWER = "抱歉，AI 服务暂时不可用，请稍后重试。您也可以直接在订单/售后页面自助办理，或回复“转人工”联系人工客服（9:00-21:00）。";
+    private static final String INJECTION_BLOCKED_ANSWER = "抱歉，这条消息包含不安全的指令请求，我无法执行。您可以直接描述需要查询的订单或售后问题。";
     private static final String CONFIRM_EXPIRED = "该待确认操作已过期，请重新发起申请。";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(intent|role|lastIntent|pendingAction|pendingCancelled|cancelledHint|today|ragContext)}");
 
@@ -79,6 +80,15 @@ public class AgentExecutor {
                                 Consumer<String> deltaSink) {
         String traceId = TraceContext.currentTraceId();
         long start = System.currentTimeMillis();
+        PromptGuard.GuardResult guardResult = PromptGuard.check(message);
+        if (guardResult.blocked()) {
+            log.warn("Prompt injection blocked: userId={}, rule={}", principal.id(), guardResult.rule());
+            recorder.record(traceId, principal.id(), "AGENT", normalizeVersion(promptVersion), 0, 0,
+                    System.currentTimeMillis() - start, "BLOCKED", guardResult.rule());
+            emit(deltaSink, INJECTION_BLOCKED_ANSWER);
+            return new AgentOutcome(INJECTION_BLOCKED_ANSWER, "SECURITY_BLOCKED", List.of(), List.of(), false,
+                    normalizeVersion(promptVersion), 0, 0, null, false);
+        }
         ToolCallContext ctx = ToolCallContext.of(principal, sessionId, traceId);
         String version = normalizeVersion(promptVersion);
 
