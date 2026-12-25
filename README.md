@@ -19,7 +19,7 @@ docker compose up -d mysql redis qdrant
 mvn spring-boot:run -Dspring-boot.run.profiles=prod
 ```
 
-Copy `.env.example` to `.env` and replace its sample values before using Compose. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `QDRANT_URL`, and a strong `JWT_SECRET` for the production profile; production startup fails if the JWT secret is missing, and demo data is disabled by default. To build and start the app container, Nginx proxy, and monitoring stack, run `docker compose --profile app up --build`. Nginx listens on port 80 and disables buffering for SSE. Prometheus is at `:9090`, Grafana at `:3000`; set `GRAFANA_ADMIN_PASSWORD` outside local development.
+Copy `.env.example` to `.env` and replace its sample values before using Compose. Set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `QDRANT_URL`, and a strong `JWT_SECRET` for the production profile; production startup fails if the JWT secret is missing, and demo data is disabled by default. Configure hosted chat and embedding models with `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, and `EMBEDDING_DIMENSIONS`. To build and start the app container, Nginx proxy, and monitoring stack, run `docker compose --profile app up --build`. Nginx listens on port 80 and disables buffering for SSE. Prometheus is at `:9090`, Grafana at `:3000`; set `GRAFANA_ADMIN_PASSWORD` outside local development.
 
 ## Build and tests
 

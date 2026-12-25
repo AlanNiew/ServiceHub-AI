@@ -26,6 +26,7 @@ app:
   embedding:
     provider: ${EMBEDDING_PROVIDER:local}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}
+    dimensions: ${EMBEDDING_DIMENSIONS:512}
   demo-data:
     enabled: ${DEMO_DATA_ENABLED:false}
   rate-limit:
