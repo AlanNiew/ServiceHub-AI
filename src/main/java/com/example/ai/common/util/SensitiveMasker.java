@@ -13,6 +13,9 @@ public final class SensitiveMasker {
     private static final Pattern ID_CARD = Pattern.compile("(?<![0-9A-Za-z])(\\d{4})\\d{10}(\\d{3}[0-9Xx])(?![0-9A-Za-z])");
     private static final Pattern BANK_CARD = Pattern.compile("(?<!\\d)(\\d{4})\\d{8,11}(\\d{4})(?!\\d)");
     private static final Pattern EMAIL = Pattern.compile("([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*(@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})");
+    private static final Pattern CREDENTIAL = Pattern.compile(
+            "(?i)([\\\"']?(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)[\\\"']?\\s*[:=]\\s*[\\\"']?)(?:Bearer\\s+)?([^\\\"'\\s,;}]+)");
+    private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+");
 
     private SensitiveMasker() {
     }
@@ -25,6 +28,8 @@ public final class SensitiveMasker {
         result = replace(PHONE, result, m -> m.group(1) + "****" + m.group(2));
         result = replace(BANK_CARD, result, m -> m.group(1) + "********" + m.group(2));
         result = replace(EMAIL, result, m -> m.group(1) + "***" + m.group(2));
+        result = replace(CREDENTIAL, result, m -> m.group(1) + "[REDACTED]");
+        result = replace(BEARER_TOKEN, result, m -> "Bearer [REDACTED]");
         return result;
     }
 

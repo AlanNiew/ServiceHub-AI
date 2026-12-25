@@ -239,7 +239,7 @@ public class AgentExecutor {
                 answer = "抱歉，我暂时无法完成本次处理，请稍后重试或回复“转人工”联系人工客服。";
             }
         } catch (Exception e) {
-            log.warn("Agent execution degraded: {}", e.getMessage());
+            log.warn("Agent execution degraded: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
             degraded = true;
             errorMessage = e.getMessage();
             answer = DEGRADED_ANSWER;
@@ -292,7 +292,7 @@ public class AgentExecutor {
                 answer = fallbackWriteAnswer(tr);
             }
         } catch (Exception e) {
-            log.warn("Confirmed write phrasing degraded: {}", e.getMessage());
+            log.warn("Confirmed write phrasing degraded: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
             degraded = true;
             errorMessage = e.getMessage();
             answer = DEGRADED_ANSWER;

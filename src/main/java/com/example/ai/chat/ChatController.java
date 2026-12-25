@@ -10,6 +10,7 @@ import com.example.ai.chat.dto.SessionView;
 import com.example.ai.common.api.ApiResponse;
 import com.example.ai.common.api.PageResult;
 import com.example.ai.common.util.JsonUtils;
+import com.example.ai.common.util.SensitiveMasker;
 import com.example.ai.common.ratelimit.RateLimitService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -110,7 +111,7 @@ public class ChatController {
                 sendEvent(emitter, sendLock, "done", response);
                 emitter.complete();
             } catch (Exception e) {
-                log.warn("Streaming chat failed: {}", e.getMessage());
+                log.warn("Streaming chat failed: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
                 String message = e.getMessage() == null ? "AI 服务暂时不可用，请稍后重试" : e.getMessage();
                 boolean sent = sendEvent(emitter, sendLock, "error", Map.of("message", message));
                 if (sent) {

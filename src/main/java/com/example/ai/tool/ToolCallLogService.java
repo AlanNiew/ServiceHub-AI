@@ -3,6 +3,7 @@ package com.example.ai.tool;
 import com.example.ai.chat.ChatToolCallLog;
 import com.example.ai.chat.ChatToolCallLogMapper;
 import com.example.ai.common.util.JsonUtils;
+import com.example.ai.common.util.SensitiveMasker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,12 +42,13 @@ public class ToolCallLogService {
             row.setSuccess(result != null && result.success());
             row.setDurationMs(result == null ? 0L : result.durationMs());
             row.setErrorMessage(result != null && result.errorMessage() != null
-                    ? truncate(result.errorMessage(), 500) : null);
+                    ? SensitiveMasker.maskAndTruncate(result.errorMessage(), 500) : null);
             row.setCreatedAt(LocalDateTime.now());
             mapper.insert(row);
             return row.getId();
         } catch (Exception e) {
-            log.warn("Failed to persist tool call log: tool={}, error={}", toolName, e.getMessage());
+            log.warn("Failed to persist tool call log: tool={}, error={}", toolName,
+                    SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
             return null;
         }
     }
@@ -58,7 +60,8 @@ public class ToolCallLogService {
         try {
             mapper.updateMessageId(logId, messageId);
         } catch (Exception e) {
-            log.warn("Failed to bind tool log {} to message {}: {}", logId, messageId, e.getMessage());
+            log.warn("Failed to bind tool log {} to message {}: {}", logId, messageId,
+                    SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
     }
 
@@ -72,7 +75,4 @@ public class ToolCallLogService {
         }
     }
 
-    private static String truncate(String text, int max) {
-        return text.length() <= max ? text : text.substring(0, max);
-    }
 }

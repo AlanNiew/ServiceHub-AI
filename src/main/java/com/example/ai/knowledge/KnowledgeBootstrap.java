@@ -1,6 +1,7 @@
 package com.example.ai.knowledge;
 
 import com.example.ai.common.config.AppProperties;
+import com.example.ai.common.util.SensitiveMasker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -72,14 +73,15 @@ public class KnowledgeBootstrap implements ApplicationRunner {
                         skipped++;
                     }
                 } catch (Exception e) {
-                    log.warn("Failed to bootstrap knowledge document {}: {}", resource.getFilename(), e.getMessage());
+                    log.warn("Failed to bootstrap knowledge document {}: {}", resource.getFilename(),
+                            SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
                 }
             }
             int restoredVectors = knowledgeService.restorePublishedVectors();
             log.info("Knowledge bootstrap finished: candidates={}, loaded={}, skipped={}, restoredVectors={}",
                     ordered.size(), loaded, skipped, restoredVectors);
         } catch (Exception e) {
-            log.warn("Knowledge bootstrap skipped: {}", e.getMessage());
+            log.warn("Knowledge bootstrap skipped: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
     }
 

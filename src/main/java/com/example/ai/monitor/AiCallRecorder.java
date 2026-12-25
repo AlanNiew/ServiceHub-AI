@@ -1,6 +1,7 @@
 package com.example.ai.monitor;
 
 import com.example.ai.common.config.AppProperties;
+import com.example.ai.common.util.SensitiveMasker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -41,17 +42,14 @@ public class AiCallRecorder {
         entry.setTotalTokens(pt + ct);
         entry.setDurationMs(durationMs);
         entry.setStatus(status);
-        entry.setErrorMessage(errorMessage == null ? null : truncate(errorMessage));
+        entry.setErrorMessage(errorMessage == null ? null : SensitiveMasker.maskAndTruncate(errorMessage, 480));
         entry.setCreatedAt(LocalDateTime.now());
         metrics.recordAi(scene, status, durationMs, pt, ct);
         try {
             mapper.insert(entry);
         } catch (Exception e) {
-            log.debug("Failed to persist ai call log: {}", e.getMessage());
+            log.debug("Failed to persist ai call log: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
     }
 
-    private static String truncate(String text) {
-        return text.length() > 480 ? text.substring(0, 480) : text;
-    }
 }

@@ -2,6 +2,7 @@ package com.example.ai.common.exception;
 
 import com.example.ai.common.api.ApiResponse;
 import jakarta.validation.ConstraintViolationException;
+import com.example.ai.common.util.SensitiveMasker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -29,7 +30,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
     public ResponseEntity<ApiResponse<Void>> handleBiz(BizException ex) {
-        log.warn("Business exception: status={}, message={}", ex.getStatus(), ex.getMessage());
+        log.warn("Business exception: status={}, message={}", ex.getStatus(), SensitiveMasker.mask(ex.getMessage()));
         return ResponseEntity.status(ex.getStatus()).body(ApiResponse.error(ex.getStatus(), ex.getMessage()));
     }
 
@@ -60,7 +61,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class,
             HttpMessageNotReadableException.class, MissingServletRequestPartException.class})
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
-        log.warn("Bad request: {}", ex.getMessage());
+        log.warn("Bad request: {}", SensitiveMasker.mask(ex.getMessage()));
         return badRequest("请求参数格式错误");
     }
 
@@ -84,14 +85,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ApiResponse<Void>> handleDuplicateKey(DuplicateKeyException ex) {
-        log.warn("Duplicate key: {}", ex.getMessage());
+        log.warn("Duplicate key: {}", SensitiveMasker.mask(ex.getMessage()));
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.error(HttpStatus.CONFLICT.value(), "数据已存在或重复提交"));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
-        log.warn("Data integrity violation: {}", ex.getMessage());
+        log.warn("Data integrity violation: {}", SensitiveMasker.mask(ex.getMessage()));
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ApiResponse.error(HttpStatus.CONFLICT.value(), "数据冲突，请刷新后重试"));
     }

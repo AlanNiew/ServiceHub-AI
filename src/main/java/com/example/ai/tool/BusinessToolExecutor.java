@@ -175,11 +175,11 @@ public class BusinessToolExecutor {
                 log.debug("Tool {} executed success={} logId={}", toolName, result.success(), logId);
             }
         } catch (Exception e) {
-            log.warn("Tool log bookkeeping failed: {}", e.getMessage());
+            log.warn("Tool log bookkeeping failed: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
         if (!result.success()) {
             log.info("Tool {} failed code={} error={} duration={}ms", toolName, result.errorCode(),
-                    result.errorMessage(), result.durationMs());
+                    SensitiveMasker.maskAndTruncate(result.errorMessage(), 300), result.durationMs());
         }
         return result;
     }
@@ -210,7 +210,7 @@ public class BusinessToolExecutor {
         if (error instanceof IllegalArgumentException iae) {
             return ToolResult.failure("INVALID_ARGUMENT", safeMessage(iae.getMessage()), durationMs);
         }
-        log.error("Unexpected tool execution failure: {}", error.getMessage(), error);
+        log.error("Unexpected tool execution failure: {}", SensitiveMasker.maskAndTruncate(error.getMessage(), 300), error);
         return ToolResult.failure("INTERNAL_ERROR", "工具执行失败，请稍后重试", durationMs);
     }
 

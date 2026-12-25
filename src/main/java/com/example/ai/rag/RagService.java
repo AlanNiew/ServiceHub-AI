@@ -184,7 +184,7 @@ public class RagService {
         try {
             recorder.record(traceId, userId, SCENE, version, pt, ct, took, status, error);
         } catch (Exception e) {
-            log.debug("Failed to record RAG ai call: {}", e.getMessage());
+            log.debug("Failed to record RAG ai call: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
     }
 

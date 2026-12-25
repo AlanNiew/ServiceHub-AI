@@ -2,6 +2,7 @@ package com.example.ai.chat;
 
 import com.example.ai.chat.llm.local.LocalChatModel;
 import com.example.ai.common.trace.TraceContext;
+import com.example.ai.common.util.SensitiveMasker;
 import com.example.ai.monitor.AiCallRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,7 +51,7 @@ public class IntentClassifier {
                     LlmInvoker.completionTokens(response), System.currentTimeMillis() - start, "SUCCESS", null);
             return result;
         } catch (Exception e) {
-            log.warn("Intent classification fell back to rules: {}", e.getMessage());
+            log.warn("Intent classification fell back to rules: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
             recorder.record(traceId, userId, "INTENT", null, 0, 0, System.currentTimeMillis() - start, "DEGRADED", e.getMessage());
             return IntentHeuristics.classify(message, lastIntent);
         }

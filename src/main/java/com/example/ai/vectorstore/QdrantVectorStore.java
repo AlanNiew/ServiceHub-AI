@@ -1,6 +1,7 @@
 package com.example.ai.vectorstore;
 
 import lombok.extern.slf4j.Slf4j;
+import com.example.ai.common.util.SensitiveMasker;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
@@ -148,7 +149,7 @@ public class QdrantVectorStore implements KnowledgeVectorStore {
         try {
             client.delete().uri("/collections/{c}", collection).retrieve().toBodilessEntity();
         } catch (Exception e) {
-            log.debug("Delete Qdrant collection failed: {}", e.getMessage());
+            log.debug("Delete Qdrant collection failed: {}", SensitiveMasker.maskAndTruncate(e.getMessage(), 300));
         }
         collectionReady = false;
     }
