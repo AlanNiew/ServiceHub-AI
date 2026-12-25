@@ -8,10 +8,12 @@ import com.example.ai.common.security.AuthPrincipal;
 import com.example.ai.order.Order;
 import com.example.ai.order.OrderMapper;
 import com.example.ai.order.OrderService;
+import com.example.ai.order.OrderStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,12 +30,14 @@ class AftersalesServiceTest {
 
     private final AppProperties properties = new AppProperties();
     private final AftersalesApplicationMapper applicationMapper = mock(AftersalesApplicationMapper.class);
+    private final ApprovalRecordMapper approvalRecordMapper = mock(ApprovalRecordMapper.class);
     private final RefundRecordMapper refundRecordMapper = mock(RefundRecordMapper.class);
     private final OrderMapper orderMapper = mock(OrderMapper.class);
+    private final OrderService orderService = mock(OrderService.class);
+    private final AuditService auditService = mock(AuditService.class);
     private final AftersalesService service = new AftersalesService(
-            applicationMapper, mock(ApprovalRecordMapper.class),
-            refundRecordMapper, orderMapper, mock(OrderService.class),
-            mock(AuditService.class), properties);
+            applicationMapper, approvalRecordMapper, refundRecordMapper, orderMapper, orderService,
+            auditService, properties);
 
     @Test
     void calculatesRemainingRefundAmountForEligibleCompletedOrder() {
@@ -105,5 +109,45 @@ class AftersalesServiceTest {
                 new AuthPrincipal(9L, "admin", "Admin", "ADMIN")));
         verify(refundRecordMapper, never()).transitionStatus(eq(56L), eq(RefundStatus.FAILED.name()),
                 eq(RefundStatus.PROCESSING.name()), any(LocalDateTime.class));
+    }
+
+    @Test
+    void retriesFailedRefundAndKeepsPartialRefundOrderCompleted() {
+        LocalDateTime now = LocalDateTime.now();
+        AftersalesApplication failed = AftersalesApplication.builder()
+                .id(45L).applicationNo("AS45").orderId(9L).orderNo("SO12345678").userId(3L)
+                .type(AftersalesType.REFUND_ONLY.name()).status(AftersalesStatus.REFUND_FAILED.name())
+                .requestedAmount(new BigDecimal("15.00")).eligibleAmount(new BigDecimal("100.00"))
+                .approvedAmount(new BigDecimal("15.00")).approverId(4L).approvedAt(now)
+                .activeKey("order-9").createdAt(now).updatedAt(now).build();
+        AftersalesApplication refunded = AftersalesApplication.builder()
+                .id(45L).applicationNo("AS45").orderId(9L).orderNo("SO12345678").userId(3L)
+                .type(AftersalesType.REFUND_ONLY.name()).status(AftersalesStatus.REFUNDED.name())
+                .requestedAmount(new BigDecimal("15.00")).eligibleAmount(new BigDecimal("100.00"))
+                .approvedAmount(new BigDecimal("15.00")).approverId(4L).approvedAt(now)
+                .createdAt(now).updatedAt(now).build();
+        Order order = Order.builder().id(9L).orderNo("SO12345678").status("COMPLETED")
+                .payableAmount(new BigDecimal("100.00")).refundedAmount(BigDecimal.ZERO)
+                .completeTime(now.minusDays(1)).build();
+        RefundRecord refund = RefundRecord.builder().id(57L).applicationId(45L).orderNo("SO12345678")
+                .userId(3L).refundNo("RF45").amount(new BigDecimal("15.00"))
+                .status(RefundStatus.FAILED.name()).retryCount(1).build();
+        when(applicationMapper.findById(45L)).thenReturn(failed, refunded);
+        when(orderMapper.findById(9L)).thenReturn(order);
+        when(refundRecordMapper.findByApplicationId(45L)).thenReturn(refund);
+        when(refundRecordMapper.transitionStatus(eq(57L), eq(RefundStatus.FAILED.name()),
+                eq(RefundStatus.PROCESSING.name()), any(LocalDateTime.class))).thenReturn(1);
+        when(applicationMapper.updateStatus(eq(45L), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(1);
+        when(approvalRecordMapper.findByApplicationId(45L)).thenReturn(List.of());
+
+        service.retryRefund(45L, new AuthPrincipal(8L, "admin", "Admin", "ADMIN"));
+
+        verify(refundRecordMapper).updateResult(eq(57L), eq(RefundStatus.SUCCESS.name()), eq(null), eq(1),
+                any(String.class), any(LocalDateTime.class), any(LocalDateTime.class));
+        verify(orderService).transition(eq(order), eq(OrderStatus.COMPLETED), any(String.class));
+        verify(orderService).addRefundedAmount(9L, new BigDecimal("15.00"));
+        verify(auditService).log(eq("AFTERSALES_REFUND_SUCCESS"), eq("AFTERSALES"), eq("AS45"),
+                any(String.class));
     }
 }
