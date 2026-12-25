@@ -19,10 +19,10 @@ The test evaluates the bundled 15-document knowledge base with the local embeddi
 
 | Setting | Recall | Precision | MRR | Term coverage |
 |---|---:|---:|---:|---:|
-| Top-K 3, threshold 0.16 | 86.7% | 49.4% | 0.778 | 73.3% |
-| Top-K 5, threshold 0.16 (current default) | 86.7% | 44.4% | 0.778 | 76.7% |
-| Top-K 10, threshold 0.16 | 86.7% | 40.9% | 0.778 | 76.7% |
-| Top-K 5, threshold 0.10 | 100.0% | 40.9% | 0.872 | 90.0% |
+| Top-K 3, threshold 0.16 | 86.7% | 48.9% | 0.761 | 73.3% |
+| Top-K 5, threshold 0.16 (current default) | 86.7% | 43.9% | 0.761 | 76.7% |
+| Top-K 10, threshold 0.16 | 86.7% | 40.4% | 0.761 | 76.7% |
+| Top-K 5, threshold 0.10 | 100.0% | 39.8% | 0.856 | 90.0% |
 | Top-K 5, threshold 0.25 | 56.7% | 44.3% | 0.517 | 53.3% |
 | Chunks 300/50, Top-K 5, threshold 0.16 | 86.7% | 44.4% | 0.778 | 76.7% |
 | Chunks 500/80, Top-K 5, threshold 0.16 | 86.7% | 44.4% | 0.778 | 76.7% |

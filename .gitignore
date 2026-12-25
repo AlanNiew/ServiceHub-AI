@@ -5,6 +5,7 @@ target/
 
 # IDE
 .idea/
+.openidea/
 *.iml
 .vscode/
 .settings/
