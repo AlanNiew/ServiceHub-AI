@@ -25,6 +25,7 @@ import com.example.ai.audit.AuditService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -36,8 +37,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -84,11 +87,16 @@ public class BusinessToolExecutor {
         this.aftersalesService = aftersalesService;
         this.applicationMapper = applicationMapper;
         AtomicInteger seq = new AtomicInteger();
-        this.toolPool = Executors.newFixedThreadPool(8, r -> {
+        this.toolPool = new ThreadPoolExecutor(8, 8, 0L, TimeUnit.MILLISECONDS, new SynchronousQueue<>(), r -> {
             Thread t = new Thread(r, "tool-exec-" + seq.incrementAndGet());
             t.setDaemon(true);
             return t;
-        });
+        }, new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        toolPool.shutdownNow();
     }
 
     /**
@@ -132,21 +140,27 @@ public class BusinessToolExecutor {
         }
 
         long timeoutMs = Math.max(props.getAgent().getToolTimeoutMs(), 100);
-        Future<Map<String, Object>> future = toolPool.submit(() -> {
-            String previous = MDC.get("traceId");
-            if (previous == null && traceId != null) {
-                MDC.put("traceId", traceId);
-            }
-            try {
-                return dispatch(spec.name(), ctx, args);
-            } finally {
-                if (previous == null) {
-                    MDC.remove("traceId");
-                } else {
-                    MDC.put("traceId", previous);
+        Future<Map<String, Object>> future;
+        try {
+            future = toolPool.submit(() -> {
+                String previous = MDC.get("traceId");
+                if (previous == null && traceId != null) {
+                    MDC.put("traceId", traceId);
                 }
-            }
-        });
+                try {
+                    return dispatch(spec.name(), ctx, args);
+                } finally {
+                    if (previous == null) {
+                        MDC.remove("traceId");
+                    } else {
+                        MDC.put("traceId", previous);
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            ToolResult busy = ToolResult.failure("TOOL_BUSY", "当前业务工具繁忙，请稍后重试", elapsed(start));
+            return finish(ctx, toolName, args, busy, start, traceId);
+        }
 
         ToolResult result;
         try {
