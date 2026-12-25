@@ -149,6 +149,9 @@ public class ChatService {
         userMsg.setUserId(principal.id());
         userMsg.setRole("user");
         userMsg.setContent(text);
+        userMsg.setTraceId(com.example.ai.common.trace.TraceContext.currentTraceId());
+        userMsg.setPromptTokens(0);
+        userMsg.setCompletionTokens(0);
         userMsg.setDegraded(false);
         userMsg.setCreatedAt(now);
         messageMapper.insert(userMsg);

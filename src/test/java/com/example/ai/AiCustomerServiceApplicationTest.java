@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.util.Map;
@@ -25,13 +26,17 @@ import java.util.List;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -116,6 +121,41 @@ class AiCustomerServiceApplicationTest {
         mockMvc.perform(get("/api/orders/" + anotherCustomerOrder.getId())
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void chatPersistsUserAndAssistantMessagesWithRequestTraceId() throws Exception {
+        String token = login("demo_customer", "Demo123456");
+        String traceId = "chat-smoke-" + UUID.randomUUID().toString().substring(0, 8);
+
+        mockMvc.perform(post("/api/chat")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Trace-Id", traceId)
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("message", "你好"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.traceId", is(traceId)))
+                .andExpect(jsonPath("$.data.userMessageId").isNumber())
+                .andExpect(jsonPath("$.data.assistantMessageId").isNumber())
+                .andExpect(jsonPath("$.data.answer").isNotEmpty());
+    }
+
+    @Test
+    void streamingChatFinishesWithTheRequestTraceId() throws Exception {
+        String token = login("demo_customer", "Demo123456");
+        String traceId = "sse-smoke-" + UUID.randomUUID().toString().substring(0, 8);
+
+        MvcResult pending = mockMvc.perform(post("/api/chat/stream")
+                        .header("Authorization", "Bearer " + token)
+                        .header("X-Trace-Id", traceId)
+                        .contentType(APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(Map.of("message", "你好"))))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(pending))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString(traceId)));
     }
 
     @Test
