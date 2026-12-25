@@ -11,6 +11,7 @@ import com.example.ai.common.api.ApiResponse;
 import com.example.ai.common.api.PageResult;
 import com.example.ai.common.util.JsonUtils;
 import com.example.ai.common.util.SensitiveMasker;
+import com.example.ai.common.trace.TraceContext;
 import com.example.ai.common.ratelimit.RateLimitService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -99,7 +100,7 @@ public class ChatController {
         SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
         Object sendLock = new Object();
 
-        chatStreamExecutor.execute(() -> {
+        chatStreamExecutor.execute(TraceContext.wrap(() -> {
             try {
                 ChatResponse response = chatService.chat(
                         principal,
@@ -120,7 +121,7 @@ public class ChatController {
                     emitter.completeWithError(e);
                 }
             }
-        });
+        }));
         return emitter;
     }
 
