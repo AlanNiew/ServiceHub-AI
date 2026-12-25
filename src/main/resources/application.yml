@@ -1,0 +1,127 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
+
+spring:
+  application:
+    name: ai-customer-service
+  profiles:
+    active: dev
+  ai:
+    # All model beans (ChatModel / EmbeddingModel) are created explicitly in AiConfig
+    # according to app.ai.provider / app.embedding.provider, so the starter's
+    # OpenAI auto-configuration must stay disabled.
+    model:
+      chat: none
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+  datasource:
+    hikari:
+      maximum-pool-size: 10
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+    default-fetch-size: 100
+  type-aliases-package: com.example.ai
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+info:
+  app:
+    name: ai-customer-service
+    version: 1.0.0
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [traceId=%X{traceId:-}] %logger{36} - %msg%n"
+  level:
+    root: INFO
+    com.example.ai: INFO
+
+app:
+  security:
+    jwt-secret: ${JWT_SECRET:servicehub-ai-customer-service-dev-jwt-secret-key-change-me-in-production-2026}
+    jwt-expiration-minutes: 120
+    jwt-issuer: ai-customer-service
+  demo-data:
+    enabled: true
+  ai:
+    provider: ${AI_PROVIDER:local}
+    model: ${AI_MODEL:gpt-4o-mini}
+    base-url: ${AI_BASE_URL:https://api.openai.com}
+    api-key: ${AI_API_KEY:}
+    timeout-seconds: 30
+    max-retries: 1
+    temperature: 0.2
+    max-history-messages: 10
+    max-tokens: 1024
+  embedding:
+    provider: local
+    model: text-embedding-3-small
+    dimensions: 512
+  vector:
+    store: memory
+    collection: kb_chunks
+    qdrant-url: ${QDRANT_URL:http://localhost:6333}
+    qdrant-api-key: ${QDRANT_API_KEY:}
+    top-k: 5
+    score-threshold: 0.16
+  rag:
+    chunk-size: 500
+    chunk-overlap: 80
+    max-citations: 5
+  prompt:
+    agent-version: v1
+    rag-version: v1
+  agent:
+    max-tool-calls: 8
+    tool-timeout-ms: 3000
+  aftersales:
+    refund-window-days: 7
+    refund-window-shipment-days: 15
+    simulate-failure-count: 0
+  rate-limit:
+    enabled: true
+    chat-per-minute: 30
+    login-per-minute: 20
+    rag-per-minute: 30
+  knowledge:
+    bootstrap: true
+    max-document-size-bytes: 5242880

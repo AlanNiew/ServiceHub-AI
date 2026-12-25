@@ -1,0 +1,38 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/ai_customer_service?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${DB_USERNAME:ai_customer}
+    password: ${DB_PASSWORD:ai_customer_password}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+app:
+  cache:
+    type: redis
+  vector:
+    store: qdrant
+    qdrant-url: ${QDRANT_URL:http://localhost:6333}
+  ai:
+    provider: ${AI_PROVIDER:openai}
+    api-key: ${AI_API_KEY:}
+    base-url: ${AI_BASE_URL:https://api.openai.com}
+    model: ${AI_MODEL:gpt-4o-mini}
+  embedding:
+    provider: ${EMBEDDING_PROVIDER:local}
+    model: ${EMBEDDING_MODEL:text-embedding-3-small}
+  demo-data:
+    enabled: ${DEMO_DATA_ENABLED:true}
+  rate-limit:
+    enabled: true
+    chat-per-minute: 30
+    login-per-minute: 20
+    rag-per-minute: 30
+
+logging:
+  level:
+    root: INFO
+    com.example.ai: INFO
