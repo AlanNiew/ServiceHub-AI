@@ -277,6 +277,32 @@ class AiCustomerServiceApplicationTest {
     }
 
     @Test
+    void disabledAndDeletedKnowledgeDocumentsDisappearFromCachedSearchResults() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        var base = knowledgeService.createBase(new CreateKnowledgeBaseRequest("Lifecycle KB " + suffix,
+                "Document lifecycle integration test"));
+        String title = "Zorvax calibration policy " + suffix;
+        String body = "The zorvax telescope requires a violet calibration seal before the observatory accepts repair.";
+        MockMultipartFile file = new MockMultipartFile("file", "zorvax-policy.md", "text/markdown",
+                body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var document = knowledgeService.upload(file, title, "v1", null, null, "test", base.id(), null);
+        String query = "zorvax telescope violet calibration seal";
+
+        assertTrue(knowledgeService.search(query, 5, base.id()).hits().stream()
+                .anyMatch(hit -> title.equals(hit.title())));
+        knowledgeService.updateEnabled(document.id(), false);
+        assertTrue(knowledgeService.search(query, 5, base.id()).hits().stream()
+                .noneMatch(hit -> title.equals(hit.title())), "disabled document must not survive in the search cache");
+
+        knowledgeService.updateEnabled(document.id(), true);
+        assertTrue(knowledgeService.search(query, 5, base.id()).hits().stream()
+                .anyMatch(hit -> title.equals(hit.title())), "enabling a document should repopulate its vectors");
+        knowledgeService.delete(document.id());
+        assertTrue(knowledgeService.search(query, 5, base.id()).hits().stream()
+                .noneMatch(hit -> title.equals(hit.title())), "deleted document must not survive in the search cache");
+    }
+
+    @Test
     void knowledgeBaseCreationRequiresAdminRole() throws Exception {
         String customerToken = login("demo_customer", "Demo123456");
         mockMvc.perform(post("/api/knowledge/bases")
